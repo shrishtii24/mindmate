@@ -1,0 +1,10 @@
+{
+  "name": "MINDMATE Wellness Companion",
+  "short_name": "MINDMATE",
+  "description": "A thoughtful emotional wellness companion",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101323",
+  "theme_color": "#101323",
+  "icons": []
+}
