@@ -13,6 +13,7 @@ import {
   Tooltip, XAxis, YAxis
 } from "recharts";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import { createClient } from "@/lib/supabase/client";
 
 type Mood = {
   id: string;
@@ -100,7 +101,10 @@ function Panel({
 
 export default function Page() {
   const [section, setSection] = useState("Home");
-  const [moods, setMoods] = useState<Mood[]>(initialMoods);
+  const [moods, setMoods] = useState<Mood[]>([]);
+  const [moodsLoading, setMoodsLoading] = useState(true);
+  const [moodSaving, setMoodSaving] = useState(false);
+  const [moodError, setMoodError] = useState("");
 
   const [chat, setChat] = useState<Chat[]>([
     {
@@ -118,6 +122,9 @@ export default function Page() {
 
   const [journal, setJournal] = useState<string[]>([]);
   const [journalText, setJournalText] = useState("");
+  const [journalLoading, setJournalLoading] = useState(true);
+  const [journalSaving, setJournalSaving] = useState(false);
+  const [journalError, setJournalError] = useState("");
 
   const [activityCount, setActivityCount] = useState(0);
   const [helpful, setHelpful] = useState("");
@@ -141,20 +148,115 @@ export default function Page() {
   const rafRef = useRef<number>(0);
 
   useEffect(() => {
-    setMoods(readStore("mm_moods", initialMoods));
-    setJournal(readStore("mm_journal", []));
-    setActivityCount(readStore("mm_activities", 0));
-    setChat(readStore("mm_chat", chat));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  setActivityCount(readStore("mm_activities", 0));
+  setChat(readStore("mm_chat", chat));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, []);
 
-  useEffect(() => {
-    localStorage.setItem("mm_moods", JSON.stringify(moods));
-  }, [moods]);
+useEffect(() => {
+  let cancelled = false;
 
-  useEffect(() => {
-    localStorage.setItem("mm_journal", JSON.stringify(journal));
-  }, [journal]);
+  async function loadMoods() {
+    setMoodsLoading(true);
+    setMoodError("");
+
+    try {
+      const supabase = createClient();
+
+      const { data: { user }, error: userError } =
+        await supabase.auth.getUser();
+
+      if (userError) throw userError;
+      if (!user) throw new Error("Please log in to view your moods.");
+
+      const { data, error } = await supabase
+        .from("moods")
+        .select("id, mood, intensity, note, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true });
+
+      if (error) throw error;
+
+      if (!cancelled) {
+        setMoods(
+          (data ?? []).map(item => ({
+            id: item.id,
+            day: new Date(item.created_at).toLocaleDateString(
+              "en-US",
+              { weekday: "short" }
+            ),
+            mood: item.mood,
+            intensity: item.intensity,
+            note: item.note ?? "",
+          }))
+        );
+      }
+    } catch (error) {
+      if (!cancelled) {
+        setMoodError(
+          error instanceof Error ? error.message : "Could not load moods."
+        );
+      }
+    } finally {
+      if (!cancelled) setMoodsLoading(false);
+    }
+  }
+
+  loadMoods();
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
+
+useEffect(() => {
+  let cancelled = false;
+
+  async function loadJournal() {
+    setJournalLoading(true);
+    setJournalError("");
+
+    try {
+      const supabase = createClient();
+
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError) throw userError;
+      if (!user) throw new Error("Please log in to view your journal.");
+
+      const { data, error } = await supabase
+        .from("journal_entries")
+        .select("id, content, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      if (!cancelled) {
+        setJournal((data ?? []).map(item => item.content));
+      }
+    } catch (error) {
+      if (!cancelled) {
+        setJournalError(
+          error instanceof Error
+            ? error.message
+            : "Could not load journal entries."
+        );
+      }
+    } finally {
+      if (!cancelled) setJournalLoading(false);
+    }
+  }
+
+  loadJournal();
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
 
   useEffect(() => {
     localStorage.setItem("mm_activities", String(activityCount));
@@ -277,53 +379,98 @@ export default function Page() {
     }
   };
 
-  const addMood = () => {
-    const day = new Date().toLocaleDateString("en-US", {
-      weekday: "short"
-    });
+  const addMood = async () => {
+  setMoodError("");
+  setMoodSaving(true);
+
+  try {
+    const supabase = createClient();
+
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError) throw userError;
+    if (!user) throw new Error("Please log in to save your mood.");
+
+    const { data, error } = await supabase
+      .from("moods")
+      .insert({
+        user_id: user.id,
+        mood,
+        intensity,
+        note: note.trim() || null,
+      })
+      .select("id, mood, intensity, note, created_at")
+      .single();
+
+    if (error) throw error;
 
     setMoods(previous => [
       ...previous,
       {
-        id: crypto.randomUUID(),
-        day,
-        mood,
-        intensity,
-        note
-      }
+        id: data.id,
+        day: new Date(data.created_at).toLocaleDateString("en-US", {
+          weekday: "short",
+        }),
+        mood: data.mood,
+        intensity: data.intensity,
+        note: data.note ?? "",
+      },
     ]);
 
     setNote("");
-  };
+  } catch (error) {
+    setMoodError(
+      error instanceof Error ? error.message : "Could not save mood."
+    );
+  } finally {
+    setMoodSaving(false);
+  }
+};
 
-  const addJournal = () => {
-    if (!journalText.trim()) return;
+  const addJournal = async () => {
+    const content = journalText.trim();
 
-    setJournal(previous => [
-      journalText.trim(),
-      ...previous
-    ]);
+    if (!content || journalSaving) return;
 
-    setJournalText("");
-  };
+    setJournalError("");
+    setJournalSaving(true);
 
-  const stopCamera = () => {
-    cancelAnimationFrame(rafRef.current);
+    try {
+      const supabase = createClient();
 
-    streamRef.current?.getTracks().forEach(track => track.stop());
-    streamRef.current = null;
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
 
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
+      if (userError) throw userError;
+      if (!user) throw new Error("Please log in to save your journal.");
+
+      const { data, error } = await supabase
+        .from("journal_entries")
+        .insert({
+          user_id: user.id,
+          content,
+        })
+        .select("id, content, created_at")
+        .single();
+
+      if (error) throw error;
+
+      setJournal(previous => [data.content, ...previous]);
+      setJournalText("");
+    } catch (error) {
+      setJournalError(
+        error instanceof Error
+          ? error.message
+          : "Could not save journal entry."
+      );
+    } finally {
+      setJournalSaving(false);
     }
-
-    landmarkerRef.current?.close();
-    landmarkerRef.current = null;
-
-    setCameraOn(false);
-    setVisionStatus("Camera stopped. No video was saved or uploaded.");
-    setLandmarkCount(0);
-    setSmileCue("Not measured");
   };
 
   const startCamera = async () => {
@@ -698,9 +845,19 @@ export default function Page() {
           rows={3}
         />
 
-        <button className="primary full" onClick={addMood}>
-          <Check size={17} /> Save check-in
+        <button
+           className="primary full"
+          onClick={addMood}
+          disabled={moodSaving || moodsLoading}
+        >
+          <Check size={17} />
+           {moodSaving ? "Saving..." : "Save check-in"}
         </button>
+        {moodError && (
+        <p className="tiny" role="alert">
+           {moodError}
+        </p>
+        )}
       </Panel>
 
       <Panel>
@@ -968,9 +1125,20 @@ export default function Page() {
           placeholder="Today I noticed…"
         />
 
-        <button className="primary full" onClick={addJournal}>
-          <Plus size={17} /> Save reflection
+        <button
+          className="primary full"
+          onClick={addJournal}
+          disabled={journalSaving || journalLoading || !journalText.trim()}
+        >
+        <Plus size={17} />
+         {journalSaving ? "Saving..." : "Save reflection"}
         </button>
+
+          {journalError && (
+        <p className="tiny" role="alert">
+         {journalError}
+        </p>
+)}
       </Panel>
 
       <Panel>
