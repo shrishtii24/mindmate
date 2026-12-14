@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 type Mood = {
   id: string;
   day: string;
+  createdAt: string;
   mood: string;
   intensity: number;
   note: string;
@@ -105,6 +106,7 @@ export default function Page() {
   const [moodsLoading, setMoodsLoading] = useState(true);
   const [moodSaving, setMoodSaving] = useState(false);
   const [moodError, setMoodError] = useState("");
+  const [analyticsRange, setAnalyticsRange] = useState("7");
 
   const [chat, setChat] = useState<Chat[]>([
     {
@@ -181,9 +183,12 @@ useEffect(() => {
         setMoods(
           (data ?? []).map(item => ({
             id: item.id,
+            createdAt: item.created_at,
             day: new Date(item.created_at).toLocaleDateString(
-              "en-US",
-              { weekday: "short" }
+              "en-IN",
+              { day: "numeric",
+                month: "short"
+               }
             ),
             mood: item.mood,
             intensity: item.intensity,
@@ -266,13 +271,49 @@ useEffect(() => {
     localStorage.setItem("mm_chat", JSON.stringify(chat));
   }, [chat]);
 
-  const chartData = useMemo(
-    () => moods.slice(-7).map(m => ({
-      day: m.day,
-      stress: m.intensity
-    })),
-    [moods]
-  );
+  const filteredMoods = useMemo(() => {
+  if (analyticsRange === "all") {
+    return moods;
+  }
+
+  const days = Number(analyticsRange);
+  const cutoff = new Date();
+
+  cutoff.setDate(cutoff.getDate() - (days - 1));
+  cutoff.setHours(0, 0, 0, 0);
+
+  return moods.filter(item => {
+    return new Date(item.createdAt) >= cutoff;
+  });
+}, [moods, analyticsRange]);
+
+const chartData = useMemo(() => {
+  return filteredMoods.map(item => ({
+    day: item.day,
+    intensity: item.intensity
+  }));
+}, [filteredMoods]);
+
+const averageIntensity = filteredMoods.length
+  ? (
+      filteredMoods.reduce(
+        (total, item) => total + item.intensity,
+        0
+      ) / filteredMoods.length
+    ).toFixed(1)
+  : "—";
+
+const mostCommonMood = filteredMoods.length
+  ? Object.entries(
+      filteredMoods.reduce<Record<string, number>>(
+        (counts, item) => {
+          counts[item.mood] = (counts[item.mood] || 0) + 1;
+          return counts;
+        },
+        {}
+      )
+    ).sort((a, b) => b[1] - a[1])[0][0]
+  : "Not enough data";
 
   const themes = useMemo(() => {
     const journalContent = journal.join(" ").toLowerCase();
@@ -411,8 +452,10 @@ useEffect(() => {
       ...previous,
       {
         id: data.id,
-        day: new Date(data.created_at).toLocaleDateString("en-US", {
-          weekday: "short",
+        createdAt: data.created_at,
+        day: new Date(data.created_at).toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short"
         }),
         mood: data.mood,
         intensity: data.intensity,
@@ -877,57 +920,124 @@ useEffect(() => {
     </div>
   );
 
-  const renderInsights = () => (
-    <div className="stack">
-      <Panel>
-        <div className="panel-head">
-          <div>
-            <div className="eyebrow">EMOTIONAL WEATHER</div>
-            <h2>Your mood pattern</h2>
-          </div>
-          <BarChart3 />
-        </div>
-        <MoodChart data={chartData} />
-        <p className="tiny muted">
-          Intensity is self-reported. This chart is descriptive and does
-          not diagnose or predict a condition.
-        </p>
-      </Panel>
 
-      <div className="grid two">
-        <Panel>
-          <div className="eyebrow">JOURNAL THEME EXPLORER</div>
-          <h2>Recurring themes</h2>
-          {themes.length ? themes.map(theme => (
+  const renderInsights = () => (
+   <div className="stack">
+
+    <Panel>
+      <div className="panel-head">
+        <div>
+          <div className="eyebrow">YOUR WELLNESS ANALYTICS</div>
+          <h2>Mood overview</h2>
+        </div>
+        <BarChart3 />
+      </div>
+
+      <div className="mood-options">
+        {[
+          { label: "7 Days", value: "7" },
+          { label: "30 Days", value: "30" },
+          { label: "All Time", value: "all" }
+        ].map(option => (
+          <button
+            key={option.value}
+            className={`mood-option ${
+              analyticsRange === option.value ? "selected" : ""
+            }`}
+            onClick={() => setAnalyticsRange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid three">
+        <div className="metric-card">
+          <div className="muted">Total check-ins</div>
+          <div className="metric">
+            {filteredMoods.length}
+          </div>
+        </div>
+
+        <div className="metric-card">
+          <div className="muted">Average intensity</div>
+          <div className="metric">
+            {averageIntensity}
+            <small>/10</small>
+          </div>
+        </div>
+
+        <div className="metric-card">
+          <div className="muted">Most common mood</div>
+          <div className="metric small-metric">
+            {mostCommonMood}
+          </div>
+        </div>
+      </div>
+    </Panel>
+
+    <Panel>
+      <div className="eyebrow">MOOD HISTORY</div>
+      <h2>Your self-reported intensity</h2>
+
+      {filteredMoods.length > 0 ? (
+        <MoodChart data={chartData} />
+      ) : (
+        <p className="muted">
+          No mood check-ins found for this period.
+          Start by recording your mood in Mood Tracker.
+        </p>
+      )}
+
+      <p className="tiny muted">
+        This chart displays the intensity you reported
+        yourself. It does not measure stress or diagnose
+        a mental health condition.
+      </p>
+    </Panel>
+
+    <div className="grid two">
+      <Panel>
+        <div className="eyebrow">JOURNAL THEME EXPLORER</div>
+        <h2>Recurring themes</h2>
+
+        {themes.length ? (
+          themes.map(theme => (
             <div className="theme-row" key={theme.name}>
               <span>{theme.name}</span>
               <b>{theme.count} mentions</b>
             </div>
-          )) : (
-            <p className="muted">
-              Add a few journal entries to discover recurring themes.
-            </p>
-          )}
-        </Panel>
-
-        <Panel>
-          <div className="eyebrow">PERSONALIZED REFLECTION</div>
-          <h2>A gentle observation</h2>
-          <p>
-            {themes.length
-              ? `Your journal mentions ${themes[0].name.toLowerCase()} most often among the themes this demo tracks. Does that feel relevant to you?`
-              : "As you add reflections, MINDMATE can help organize recurring themes. Patterns are only suggestions for your consideration."}
+          ))
+        ) : (
+          <p className="muted">
+            Add journal entries to explore recurring themes.
           </p>
-          <button
-            className="secondary full"
-            onClick={() => setSection("Thought Journal")}
-          >
-            Add a journal entry
-          </button>
-        </Panel>
-      </div>
+        )}
+      </Panel>
+
+      <Panel>
+        <div className="eyebrow">PERSONALIZED REFLECTION</div>
+        <h2>A gentle observation</h2>
+
+        <p>
+          {themes.length
+            ? `Your journal mentions ${
+                themes[0].name.toLowerCase()
+              } most often among the themes this demo tracks. Does that feel relevant to you?`
+            : "Your reflections can help you notice patterns over time."}
+        </p>
+
+        <button
+          className="secondary full"
+          onClick={() => setSection("Thought Journal")}
+        >
+          Add a journal entry
+        </button>
+      </Panel>
     </div>
-  );
+  </div>
+);
+
 
   const renderStudio = () => (
     <div className="grid two">
@@ -1412,7 +1522,7 @@ useEffect(() => {
 function MoodChart({
   data
 }: {
-  data: { day: string; stress: number }[];
+  data: { day: string; intensity: number }[];
 }) {
   return (
     <div className="chart">
@@ -1453,7 +1563,7 @@ function MoodChart({
 
           <Area
             type="monotone"
-            dataKey="stress"
+            dataKey="intensity"
             stroke="#9b8cff"
             strokeWidth={3}
             fill="url(#moodFill)"
