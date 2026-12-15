@@ -14,7 +14,7 @@ import {
 } from "recharts";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { createClient } from "@/lib/supabase/client";
-
+import PersonalisedWellness from "@/components/PersonalisedWellness";
 type Mood = {
   id: string;
   day: string;
@@ -1035,6 +1035,10 @@ const mostCommonMood = filteredMoods.length
         </button>
       </Panel>
     </div>
+    <PersonalisedWellness
+    moods={moods}
+    journal={journal}
+    />
   </div>
 );
 
