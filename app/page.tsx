@@ -101,6 +101,11 @@ function Panel({
 }
 
 export default function Page() {
+  async function handleLogout() {
+  const supabase = createClient();
+  await supabase.auth.signOut();
+  window.location.href = "/login";
+}
   const [section, setSection] = useState("Home");
   const [moods, setMoods] = useState<Mood[]>([]);
   const [moodsLoading, setMoodsLoading] = useState(true);
@@ -642,6 +647,24 @@ const mostCommonMood = filteredMoods.length
     } finally {
       setLoadingVision(false);
     }
+  };
+
+    const stopCamera = () => {
+    cancelAnimationFrame(rafRef.current);
+
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+
+    landmarkerRef.current?.close();
+    landmarkerRef.current = null;
+
+    setCameraOn(false);
+    setLandmarkCount(0);
+    setVisionStatus("Camera stopped.");
   };
 
   useEffect(() => {
@@ -1425,13 +1448,20 @@ const mostCommonMood = filteredMoods.length
             <small>Your well-being matters.</small>
           </div>
 
-          <div className="profile-mini">
-            <div className="profile-avatar">M</div>
-            <div>
-              <b>Demo profile</b>
-              <small>Stored on this device</small>
-            </div>
-          </div>
+        <div className="profile-mini">
+          <div className="profile-avatar">M</div>
+          <div>
+          <b>My Account</b>
+          <small>Signed in to MINDMATE</small>
+        </div>
+  <button
+    type="button"
+    onClick={handleLogout}
+    className="logout-button"
+  >
+    Log Out
+  </button>
+</div>
         </div>
       </aside>
 

@@ -33,15 +33,12 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const isAuthPage =
-    pathname === "/login" || pathname === "/signup";
+  const isAuthPage = pathname === "/login" || pathname === "/signup";
 
-  // Logged-out visitors must register or log in.
   if (!user && !isAuthPage) {
-    return NextResponse.redirect(new URL("/signup", request.url));
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // Logged-in users should not see signup or login again.
   if (user && isAuthPage) {
     return NextResponse.redirect(new URL("/", request.url));
   }
