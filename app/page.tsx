@@ -29,13 +29,42 @@ type Chat = {
   text: string;
 };
 
+
 const initialMoods: Mood[] = [
-  { id: "a", day: "Mon", mood: "Calm", intensity: 3, note: "Started the week slowly" },
-  { id: "b", day: "Tue", mood: "Stressed", intensity: 7, note: "Deadlines felt heavy" },
-  { id: "c", day: "Wed", mood: "Tired", intensity: 6, note: "Needed a break" },
-  { id: "d", day: "Thu", mood: "Okay", intensity: 4, note: "Went for a walk" },
-  { id: "e", day: "Fri", mood: "Hopeful", intensity: 3, note: "Finished one task" }
+  {
+    id: "a",
+    day: "Mon",
+    mood: "Calm",
+    intensity: 3,
+    note: "Started the week slowly",
+    createdAt: new Date("2026-12-14").toISOString(),
+  },
+  {
+    id: "b",
+    day: "Tue",
+    mood: "Stressed",
+    intensity: 7,
+    note: "Deadlines felt heavy",
+    createdAt: new Date("2026-12-15").toISOString(),
+  },
+  {
+    id: "c",
+    day: "Wed",
+    mood: "Tired",
+    intensity: 6,
+    note: "Needed a break",
+    createdAt: new Date("2026-12-16").toISOString(),
+  },
+  {
+    id: "d",
+    day: "Thu",
+    mood: "Okay",
+    intensity: 4,
+    note: "Went for a walk",
+    createdAt: new Date("2026-12-17").toISOString(),
+  },
 ];
+
 
 const nav = [
   ["Home", Home],
