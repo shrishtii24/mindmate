@@ -130,6 +130,8 @@ function Panel({
 }
 
 export default function Page() {
+  const [selfReportedFeeling, setSelfReportedFeeling] = useState("");
+  const [selfReportedEnergy, setSelfReportedEnergy] = useState("");
   async function handleLogout() {
   const supabase = createClient();
   await supabase.auth.signOut();
@@ -175,6 +177,8 @@ export default function Page() {
   const [landmarkCount, setLandmarkCount] = useState(0);
   const [smileCue, setSmileCue] = useState("Not measured");
   const [cameraConsent, setCameraConsent] = useState(false);
+  const [cameraFacingMode, setCameraFacingMode] = useState<"user" | "environment">("user");
+  const [faceVisible, setFaceVisible] = useState(false);
   const [loadingVision, setLoadingVision] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -550,151 +554,229 @@ const mostCommonMood = filteredMoods.length
     }
   };
 
-  const startCamera = async () => {
-    if (!cameraConsent) {
-      setVisionStatus("Please confirm the camera privacy notice first.");
-      return;
+  
+const startCamera = async (
+  facingMode: "user" | "environment" = cameraFacingMode
+) => {
+  if (!cameraConsent) {
+    setVisionStatus("Please confirm the camera privacy notice first.");
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setVisionStatus("Camera access is not supported by this browser. Use HTTPS or localhost.");
+    return;
+  }
+
+  try {
+    setLoadingVision(true);
+    setVisionStatus("Requesting camera permission…");
+
+    // Stop any previous camera stream and detector.
+    cancelAnimationFrame(rafRef.current);
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    landmarkerRef.current?.close();
+    landmarkerRef.current = null;
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: facingMode },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      },
+      audio: false
+    });
+
+    streamRef.current = stream;
+
+    if (!videoRef.current) {
+      throw new Error("Camera preview is unavailable.");
     }
 
+    videoRef.current.srcObject = stream;
+    await videoRef.current.play();
+
+    setCameraFacingMode(facingMode);
+    setCameraOn(true);
+    setVisionStatus("Camera active. Preparing face landmark detection…");
+
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+    );
+
+    const detectorOptions = {
+      baseOptions: {
+        modelAssetPath:
+          "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+        delegate: "GPU" as const
+      },
+      runningMode: "VIDEO" as const,
+      numFaces: 1
+    };
+
     try {
-      setLoadingVision(true);
-      setVisionStatus("Requesting camera permission…");
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" },
-        audio: false
-      });
-
-      streamRef.current = stream;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-
-      setVisionStatus(
-        "Camera active. Landmark processing stays in this browser."
+      landmarkerRef.current = await FaceLandmarker.createFromOptions(
+        vision,
+        detectorOptions
       );
-
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-      );
-
+    } catch {
+      // Fall back to CPU on devices without compatible GPU support.
       landmarkerRef.current = await FaceLandmarker.createFromOptions(
         vision,
         {
+          ...detectorOptions,
           baseOptions: {
-            modelAssetPath:
-              "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-            delegate: "GPU"
-          },
-          runningMode: "VIDEO",
-          numFaces: 1
-        }
-      );
-
-      setCameraOn(true);
-
-      const loop = () => {
-        const video = videoRef.current;
-        const canvas = canvasRef.current;
-        const detector = landmarkerRef.current;
-
-        if (video && canvas && detector && video.readyState >= 2) {
-          const result = detector.detectForVideo(
-            video,
-            performance.now()
-          );
-
-          const ctx = canvas.getContext("2d");
-
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-
-          ctx?.clearRect(0, 0, canvas.width, canvas.height);
-
-          const points = result.faceLandmarks?.[0] || [];
-          setLandmarkCount(points.length);
-
-          if (ctx && points.length) {
-            ctx.fillStyle = "#75e6d0";
-
-            for (const point of points) {
-              ctx.beginPath();
-              ctx.arc(
-                point.x * canvas.width,
-                point.y * canvas.height,
-                1.5,
-                0,
-                Math.PI * 2
-              );
-              ctx.fill();
-            }
-
-            const left = points[61];
-            const right = points[291];
-            const top = points[13];
-            const bottom = points[14];
-
-            if (left && right && top && bottom) {
-              const width = Math.hypot(
-                right.x - left.x,
-                right.y - left.y
-              );
-
-              const height = Math.hypot(
-                bottom.x - top.x,
-                bottom.y - top.y
-              );
-
-              setSmileCue(
-                width > 0
-                  ? height / width < 0.22
-                    ? "Mouth appears relatively closed"
-                    : "Mouth movement visible"
-                  : "Unavailable"
-              );
-            }
+            ...detectorOptions.baseOptions,
+            delegate: "CPU"
           }
         }
-
-        if (streamRef.current) {
-          rafRef.current = requestAnimationFrame(loop);
-        }
-      };
-
-      loop();
-    } catch (error) {
-      setVisionStatus(
-        error instanceof Error
-          ? `Could not start camera: ${error.message}`
-          : "Could not start camera. Check browser permissions."
       );
-
-      streamRef.current?.getTracks().forEach(track => track.stop());
-      streamRef.current = null;
-    } finally {
-      setLoadingVision(false);
     }
-  };
 
-    const stopCamera = () => {
+    setVisionStatus("Camera active. Looking for a face…");
+
+    const loop = () => {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      const detector = landmarkerRef.current;
+
+      if (
+        video &&
+        canvas &&
+        detector &&
+        video.readyState >= 2 &&
+        video.videoWidth > 0
+      ) {
+        const result = detector.detectForVideo(
+          video,
+          performance.now()
+        );
+
+        const ctx = canvas.getContext("2d");
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+
+        const points = result.faceLandmarks?.[0] || [];
+
+        setLandmarkCount(points.length);
+        setFaceVisible(points.length > 0);
+
+        
+if (ctx && points.length > 0) {
+  // Draw facial landmarks.
+  ctx.fillStyle = "#75e6d0";
+
+  for (const point of points) {
+    ctx.beginPath();
+    ctx.arc(
+      point.x * canvas.width,
+      point.y * canvas.height,
+      2,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+
+  // Calculate the face boundary from detected landmarks.
+  const minX = Math.min(...points.map(point => point.x)) * canvas.width;
+  const maxX = Math.max(...points.map(point => point.x)) * canvas.width;
+  const minY = Math.min(...points.map(point => point.y)) * canvas.height;
+  const maxY = Math.max(...points.map(point => point.y)) * canvas.height;
+
+  const padding = 20;
+
+  const x = Math.max(0, minX - padding);
+  const y = Math.max(0, minY - padding);
+  const width = Math.min(canvas.width - x, maxX - minX + padding * 2);
+  const height = Math.min(canvas.height - y, maxY - minY + padding * 2);
+
+  // Draw a rounded tracking rectangle.
+  ctx.strokeStyle = "#75e6d0";
+  ctx.lineWidth = 3;
+
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 18);
+  ctx.stroke();
+}
+
+
+        if (points.length === 0) {
+          setSmileCue("No face detected");
+          setVisionStatus("No face visible. Try adjusting your position or lighting.");
+        } else {
+          setSmileCue("Face landmarks visible");
+          setVisionStatus("Face visible. Facial landmarks are being displayed.");
+        }
+      }
+
+      if (streamRef.current?.active) {
+        rafRef.current = requestAnimationFrame(loop);
+      }
+    };
+
+    loop();
+  } catch (error) {
     cancelAnimationFrame(rafRef.current);
 
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
 
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-
     landmarkerRef.current?.close();
     landmarkerRef.current = null;
 
     setCameraOn(false);
+    setFaceVisible(false);
     setLandmarkCount(0);
-    setVisionStatus("Camera stopped.");
+
+    setVisionStatus(
+      error instanceof Error
+        ? `Could not start camera: ${error.message}`
+        : "Could not start camera. Check browser permissions."
+    );
+  } finally {
+    setLoadingVision(false);
+  }
+};
+
+const stopCamera = () => {
+  cancelAnimationFrame(rafRef.current);
+
+  streamRef.current?.getTracks().forEach(track => track.stop());
+  streamRef.current = null;
+
+  if (videoRef.current) {
+    videoRef.current.srcObject = null;
+  }
+
+  landmarkerRef.current?.close();
+  landmarkerRef.current = null;
+
+  setCameraOn(false);
+  setFaceVisible(false);
+  setLandmarkCount(0);
+  setSmileCue("—");
+  setVisionStatus("Camera stopped.");
+};
+
+const switchCamera = async () => {
+  const nextMode =
+    cameraFacingMode === "user" ? "environment" : "user";
+
+  await startCamera(nextMode);
+};
+
+useEffect(() => {
+  return () => {
+    cancelAnimationFrame(rafRef.current);
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    landmarkerRef.current?.close();
   };
+}, []);
 
   useEffect(() => {
     return () => {
@@ -1178,7 +1260,24 @@ const mostCommonMood = filteredMoods.length
     </div>
   );
 
-  const renderVision = () => (
+  
+const renderVision = () => {
+  const suggestion =
+    selfReportedFeeling === "Stressed"
+      ? "Try a gentle breathing exercise. Breathe comfortably and take a short pause."
+      : selfReportedFeeling === "Low"
+      ? "Consider writing down one thing that has been on your mind or reaching out to someone you trust."
+      : selfReportedFeeling === "Overwhelmed"
+      ? "Try the 5–4–3–2–1 grounding exercise. Focus on your surroundings one step at a time."
+      : selfReportedEnergy === "Low"
+      ? "Consider taking a gentle break, drinking some water, or doing a small activity at your own pace."
+      : selfReportedEnergy === "High"
+      ? "You could use your energy for a short walk, a creative activity, or something you enjoy."
+      : selfReportedFeeling === "Calm" || selfReportedFeeling === "Happy"
+      ? "Take a moment to appreciate how you're feeling. You could record this moment in your journal."
+      : "Choose how you're feeling and your energy level to receive a wellness suggestion.";
+
+  return (
     <div className="stack">
       <Panel>
         <div className="panel-head">
@@ -1196,7 +1295,7 @@ const mostCommonMood = filteredMoods.length
             <p>
               Camera access starts only after you press Start and grant
               browser permission. Face landmarks are processed locally.
-              No video or face image is uploaded or saved by this demo.
+              No video or face image is uploaded or saved by this feature.
               You can use every other feature without enabling the camera.
             </p>
           </div>
@@ -1214,6 +1313,7 @@ const mostCommonMood = filteredMoods.length
         <div className="camera-frame">
           <video ref={videoRef} muted playsInline />
           <canvas ref={canvasRef} />
+
           {!cameraOn && (
             <div className="camera-placeholder">
               <Camera size={38} />
@@ -1222,21 +1322,47 @@ const mostCommonMood = filteredMoods.length
           )}
         </div>
 
-        <div className="camera-actions">
-          {!cameraOn ? (
-            <button
-              className="primary"
-              disabled={loadingVision || !cameraConsent}
-              onClick={startCamera}
-            >
-              {loadingVision ? "Starting…" : "Start camera check-in"}
-            </button>
-          ) : (
-            <button className="danger" onClick={stopCamera}>
-              <X size={16} /> Stop camera
-            </button>
-          )}
-        </div>
+        
+<div className="camera-actions">
+  {!cameraOn ? (
+    <button
+      className="primary"
+      disabled={loadingVision || !cameraConsent}
+      onClick={() => startCamera()}
+    >
+      {loadingVision ? "Starting…" : "Start camera check-in"}
+    </button>
+  ) : (
+    <>
+      <button
+        className="secondary"
+        onClick={switchCamera}
+        disabled={loadingVision}
+      >
+        <Camera size={16} />
+        Switch camera
+      </button>
+
+      <button className="danger" onClick={stopCamera}>
+        <X size={16} />
+        Stop camera
+      </button>
+    </>
+  )}
+</div>
+
+<div className="camera-status">
+  <span className={`camera-status-dot ${faceVisible ? "active" : ""}`} />
+  <b>
+    {!cameraOn
+      ? "Camera off"
+      : faceVisible
+      ? "Face visible"
+      : "Looking for a face…"}
+  </b>
+</div>
+
+<p className="muted">{visionStatus}</p>
 
         <p className="muted">{visionStatus}</p>
       </Panel>
@@ -1245,30 +1371,83 @@ const mostCommonMood = filteredMoods.length
         <Panel>
           <div className="eyebrow">LANDMARK VISUALIZATION</div>
           <div className="metric">{landmarkCount || "—"}</div>
-          <p className="muted">Face landmarks detected in the current frame.</p>
+          <p className="muted">
+            Facial landmarks detected in the current camera frame.
+          </p>
+          <p className="tiny muted">
+            This represents visible facial geometry, not an emotional state.
+          </p>
         </Panel>
 
         <Panel>
           <div className="eyebrow">VISIBLE MOVEMENT CUE</div>
           <div className="metric small-metric">{smileCue}</div>
           <p className="muted">
-            A rough geometric mouth cue only. It is not an emotion label
-            or reliable smile detector.
+            A rough geometric mouth cue. It is not a reliable smile detector
+            or an indicator of happiness.
           </p>
         </Panel>
       </div>
 
       <Panel>
-        <h3>What this feature can and cannot tell you</h3>
+        <div className="eyebrow">PERSONAL SELF-REFLECTION</div>
+        <h2>How are you feeling today?</h2>
         <p className="muted">
-          It can show that a face is visible and visualize facial landmarks.
-          It cannot tell whether you are happy, sad, anxious, truthful,
-          depressed or mentally unwell. Your own description of how you
-          feel matters more than the camera output.
+          Your feelings are personal. Choose the description that feels
+          closest to your experience. There are no right or wrong answers.
+        </p>
+
+        <div className="mood-options">
+          {["Calm", "Happy", "Stressed", "Low", "Overwhelmed"].map(value => (
+            <button
+              type="button"
+              key={value}
+              className={`mood-option ${
+                selfReportedFeeling === value ? "selected" : ""
+              }`}
+              onClick={() => setSelfReportedFeeling(value)}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+
+        <div className="eyebrow" style={{ marginTop: "24px" }}>
+          YOUR ENERGY LEVEL
+        </div>
+
+        <div className="mood-options">
+          {["Low", "Moderate", "High"].map(value => (
+            <button
+              type="button"
+              key={value}
+              className={`mood-option ${
+                selfReportedEnergy === value ? "selected" : ""
+              }`}
+              onClick={() => setSelfReportedEnergy(value)}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel>
+        <div className="eyebrow">YOUR WELLNESS SUGGESTION</div>
+        <h2>A small step for yourself</h2>
+
+        <p className="muted">{suggestion}</p>
+
+        <p className="tiny muted">
+          This suggestion is based only on your self-reported choices.
+          It is not a medical assessment or diagnosis.
         </p>
       </Panel>
+
     </div>
   );
+};
+
 
   const renderJournal = () => (
     <div className="grid two">

@@ -82,7 +82,13 @@ export async function POST(request: Request) {
       });
     }
 
-    const geminiResponse = await fetch(
+    
+let geminiResponse: Response | null = null;
+let result: any = null;
+
+for (let attempt = 0; attempt < 3; attempt++) {
+  try {
+    geminiResponse = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" +
         encodeURIComponent(apiKey),
       {
@@ -103,20 +109,43 @@ export async function POST(request: Request) {
       }
     );
 
-    const result = await geminiResponse.json();
+    result = await geminiResponse.json();
 
-    if (!geminiResponse.ok) {
-      console.error("Gemini API error:", result);
+    if (geminiResponse.ok) break;
 
-      return NextResponse.json(
-        {
-          error:
-            result?.error?.message ||
-            "Gemini could not generate a response. Please try again.",
-        },
-        { status: geminiResponse.status }
-      );
+    if (
+      ![429, 500, 502, 503, 504].includes(geminiResponse.status) ||
+      attempt === 2
+    ) {
+      break;
     }
+  } catch (error) {
+    if (attempt === 2) throw error;
+  }
+
+  await new Promise((resolve) =>
+    setTimeout(resolve, 1000 * Math.pow(2, attempt))
+  );
+}
+
+if (!geminiResponse) {
+  return NextResponse.json(
+    { error: "Gemini is temporarily unavailable. Please try again." },
+    { status: 503 }
+  );
+}
+
+if (!geminiResponse.ok) {
+  console.error("Gemini API error:", result);
+
+  return NextResponse.json(
+    {
+      error:
+        "Our AI companion is temporarily busy. Please try again in a moment.",
+    },
+    { status: geminiResponse.status }
+  );
+}
 
     const reply = result?.candidates?.[0]?.content?.parts
       ?.map((part: any) => part.text || "")
