@@ -1155,3 +1155,72 @@ footer {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* =================================
+   GLOBAL PAGE SCROLL FIX
+================================= */
+
+html {
+  height: auto !important;
+  min-height: 100%;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scroll-behavior: smooth;
+}
+
+body {
+  height: auto !important;
+  min-height: 100vh;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  position: relative !important;
+}
+
+#__next {
+  min-height: 100vh;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.app-shell {
+  min-height: 100vh !important;
+  height: auto !important;
+  overflow: visible !important;
+  align-items: stretch;
+}
+
+.main {
+  min-height: 100vh;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.content {
+  min-height: calc(100vh - 68px);
+  height: auto !important;
+  overflow: visible !important;
+  padding-bottom: 100px !important;
+}
+
+/* Keep sidebar navigation accessible */
+.sidebar {
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Keep mobile navigation at the bottom */
+.mobile-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+}
+
+/* Prevent sections from clipping their contents */
+.panel,
+.stack,
+.grid {
+  overflow: visible;
+}
