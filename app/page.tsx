@@ -157,6 +157,7 @@ export default function Page() {
 
   const [message, setMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [chatError, setChatError] = useState("");
 
   const [mood, setMood] = useState("Okay");
   const [intensity, setIntensity] = useState(5);
@@ -432,74 +433,112 @@ const mostCommonMood = filteredMoods.length
       .sort((a, b) => b.count - a.count);
   }, [journal]);
 
-  const sendMessage = async () => {
-    const value = message.trim();
+  
+const sendMessage = async () => {
+  const value = message.trim();
 
-    if (!value || isSending) return;
+  if (!value || isSending) return;
 
-    const next: Chat[] = [
-      ...chat,
-      { role: "user", text: value }
-    ];
+  const next: Chat[] = [
+    ...chat,
+    { role: "user", text: value }
+  ];
 
-    setChat(next);
-    setMessage("");
+  setChat(next);
+  setMessage("");
+  setChatError("");
+  setIsSending(true);
 
-    const crisisPattern =
-      /kill myself|suicide|end my life|hurt myself|self.?harm|don't want to live|want to die/i;
+  let assistantText = "";
 
-    if (crisisPattern.test(value)) {
-      setChat([
-        ...next,
-        { role: "assistant", text: makeReply(value, next) }
-      ]);
-      return;
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        messages: next.slice(-8)
+      })
+    });
+
+    if (!response.ok) {
+      let errorMessage = "Unable to contact the AI service.";
+
+      try {
+        const data = await response.json();
+        errorMessage = data.error || errorMessage;
+      } catch {
+        // Keep the default error message.
+      }
+
+      throw new Error(errorMessage);
     }
 
-    setIsSending(true);
+    if (!response.body) {
+      throw new Error("The AI service did not return a response stream.");
+    }
 
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          messages: next.slice(-12)
-        })
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+
+    // Add an empty assistant message.
+    setChat([
+      ...next,
+      { role: "assistant", text: "" }
+    ]);
+
+    while (true) {
+      const { done, value: chunk } = await reader.read();
+
+      if (done) break;
+
+      assistantText += decoder.decode(chunk, {
+        stream: true
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Unable to contact Gemini.");
-      }
-
-      if (typeof data.text !== "string" || !data.text.trim()) {
-        throw new Error("Gemini returned an empty response.");
-      }
-
-      setChat(previous => [
-        ...previous,
-        { role: "assistant", text: data.text.trim() }
-      ]);
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error
-          ? error.message
-          : "Something went wrong.";
-
-      setChat(previous => [
-        ...previous,
+      // Update the visible assistant message as text arrives.
+      setChat([
+        ...next,
         {
           role: "assistant",
-          text: `I couldn't connect right now. ${errorMessage}`
+          text: assistantText
         }
       ]);
-    } finally {
-      setIsSending(false);
     }
-  };
+
+    // Flush any remaining decoded characters.
+    assistantText += decoder.decode();
+
+    if (!assistantText.trim()) {
+      throw new Error("The AI returned an empty response. Please try again.");
+    }
+
+    setChat([
+      ...next,
+      {
+        role: "assistant",
+        text: assistantText.trim()
+      }
+    ]);
+
+  } catch (error) {
+    console.error("MINDMATE frontend chat error:", error);
+
+    // Remove the incomplete assistant message, if one was added.
+    setChat(next);
+
+    setChatError(
+      error instanceof Error
+        ? error.message
+        : "Something went wrong. Please try again."
+    );
+
+  } finally {
+    setIsSending(false);
+  }
+};
+
 
   const addMood = async () => {
   setMoodError("");
@@ -1007,12 +1046,39 @@ useEffect(() => {
           </div>
         ))}
 
-        {isSending && (
+        {isSending && chat[chat.length - 1]?.role === "user" && (
           <div className="bubble-row assistant">
-            <div className="avatar"><Brain size={17} /></div>
-            <div className="bubble">MINDMATE is thinking…</div>
+            <div className="avatar">
+              <Brain size={17} />
+            </div>
+            <div className="bubble">
+              MINDMATE is connecting…
+            </div>
           </div>
         )}
+        {chatError && (
+  <div
+    role="alert"
+    style={{
+      padding: "12px",
+      marginTop: "10px",
+      borderRadius: "10px",
+      background: "rgba(255, 100, 100, 0.08)",
+      color: "#d97777",
+      fontSize: "14px"
+    }}
+  >
+    {chatError}
+    <button
+      type="button"
+      className="text-btn"
+      onClick={() => setChatError("")}
+      style={{ marginLeft: "10px" }}
+    >
+      Dismiss
+    </button>
+  </div>
+)}
       </div>
 
       <div className="suggestions">
