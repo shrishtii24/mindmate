@@ -132,6 +132,10 @@ function Panel({
 export default function Page() {
   const [selfReportedFeeling, setSelfReportedFeeling] = useState("");
   const [selfReportedEnergy, setSelfReportedEnergy] = useState("");
+  const [userName, setUserName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+  const [userLoading, setUserLoading] = useState(true);
+
   async function handleLogout() {
   const supabase = createClient();
   await supabase.auth.signOut();
@@ -192,6 +196,45 @@ export default function Page() {
   setChat(readStore("mm_chat", chat));
   // eslint-disable-next-line react-hooks/exhaustive-deps
 }, []);
+
+  // Load the currently authenticated Supabase user for the sidebar profile.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadUser() {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
+
+        if (error) throw error;
+
+        if (!cancelled && user) {
+          const displayName =
+            user.user_metadata?.display_name ||
+            user.user_metadata?.full_name ||
+            user.user_metadata?.name ||
+            user.email?.split("@")[0] ||
+            "MINDMATE User";
+
+          setUserName(displayName);
+          setUserEmail(user.email ?? "");
+        }
+      } catch (error) {
+        console.error("Unable to load MINDMATE account details:", error);
+      } finally {
+        if (!cancelled) setUserLoading(false);
+      }
+    }
+
+    loadUser();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
 useEffect(() => {
   let cancelled = false;
@@ -895,6 +938,41 @@ useEffect(() => {
     </div>
   );
 
+  const renderProfile = () => (
+    <div className="stack">
+      <Panel>
+        <div className="panel-head">
+          <div>
+            <div className="eyebrow">YOUR ACCOUNT</div>
+            <h2>My Profile</h2>
+            <p className="muted">Your MINDMATE account information.</p>
+          </div>
+          <div className="profile-avatar" style={{ width: 64, height: 64, fontSize: 26 }}>
+            {userName ? userName.charAt(0).toUpperCase() : "M"}
+          </div>
+        </div>
+        <div className="grid two" style={{ marginTop: 24 }}>
+          <div className="panel" style={{ padding: 20 }}>
+            <div className="eyebrow">FULL NAME</div>
+            <h3 style={{ marginTop: 8 }}>{userLoading ? "Loading…" : userName || "Name not available"}</h3>
+          </div>
+          <div className="panel" style={{ padding: 20 }}>
+            <div className="eyebrow">EMAIL ADDRESS</div>
+            <h3 style={{ marginTop: 8, overflowWrap: "anywhere" }}>{userLoading ? "Loading…" : userEmail || "Email not available"}</h3>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 24 }}>
+          <button className="primary" onClick={() => setSection("Home")}>
+            Back to dashboard <ChevronRight size={16} />
+          </button>
+          <button className="secondary" onClick={handleLogout}>
+            Log Out
+          </button>
+        </div>
+      </Panel>
+    </div>
+  );
+
   const renderChat = () => (
     <Panel className="chat-panel">
       <div className="panel-head">
@@ -1589,6 +1667,8 @@ const renderVision = () => {
     switch (section) {
       case "Home":
         return renderHome();
+      case "My Profile":
+        return renderProfile();
       case "AI Companion":
         return renderChat();
       case "Mood Tracker":
@@ -1657,19 +1737,34 @@ const renderVision = () => {
           </div>
 
         <div className="profile-mini">
-          <div className="profile-avatar">M</div>
-          <div>
-          <b>My Account</b>
-          <small>Signed in to MINDMATE</small>
+          <button
+            type="button"
+            onClick={() => setSection("My Profile")}
+            aria-label="View my profile"
+            title="View my profile"
+            style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0, padding: 0, border: 0, background: "transparent", color: "inherit", textAlign: "left", cursor: "pointer" }}
+          >
+            <div className="profile-avatar">
+              {userName ? userName.charAt(0).toUpperCase() : "M"}
+            </div>
+            <div className="profile-details" style={{ minWidth: 0 }}>
+              <b>
+                {userLoading ? "Loading account…" : userName || "My Account"}
+              </b>
+              <small style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {userLoading ? "Please wait" : userEmail || "Not signed in"}
+              </small>
+              <small style={{ opacity: 0.8 }}>View profile</small>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="logout-button"
+          >
+            Log Out
+          </button>
         </div>
-  <button
-    type="button"
-    onClick={handleLogout}
-    className="logout-button"
-  >
-    Log Out
-  </button>
-</div>
         </div>
       </aside>
 
