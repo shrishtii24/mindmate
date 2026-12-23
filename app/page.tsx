@@ -29,7 +29,6 @@ type Chat = {
   text: string;
 };
 
-
 const initialMoods: Mood[] = [
   {
     id: "a",
@@ -64,7 +63,6 @@ const initialMoods: Mood[] = [
     createdAt: new Date("2026-12-17").toISOString(),
   },
 ];
-
 
 const nav = [
   ["Home", Home],
@@ -137,10 +135,11 @@ export default function Page() {
   const [userLoading, setUserLoading] = useState(true);
 
   async function handleLogout() {
-  const supabase = createClient();
-  await supabase.auth.signOut();
-  window.location.href = "/login";
-}
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    window.location.href = "/login";
+  }
+
   const [section, setSection] = useState("Home");
   const [moods, setMoods] = useState<Mood[]>([]);
   const [moodsLoading, setMoodsLoading] = useState(true);
@@ -170,6 +169,12 @@ export default function Page() {
   const [journalError, setJournalError] = useState("");
 
   const [activityCount, setActivityCount] = useState(0);
+
+  // Load the saved grounding completion status.
+  const [groundingCompleted, setGroundingCompleted] = useState(
+    () => readStore("mm_grounding_completed", false)
+  );
+
   const [helpful, setHelpful] = useState("");
 
   const [breathing, setBreathing] = useState(false);
@@ -196,12 +201,12 @@ export default function Page() {
   const lastUiUpdateRef = useRef(0);
 
   useEffect(() => {
-  setActivityCount(readStore("mm_activities", 0));
-  setChat(readStore("mm_chat", chat));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, []);
+    setActivityCount(readStore("mm_activities", 0));
+    setChat(readStore("mm_chat", chat));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Load the currently authenticated Supabase user for the sidebar profile.
+  // Load the currently authenticated Supabase user.
   useEffect(() => {
     let cancelled = false;
 
@@ -240,113 +245,111 @@ export default function Page() {
     };
   }, []);
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  async function loadMoods() {
-    setMoodsLoading(true);
-    setMoodError("");
+    async function loadMoods() {
+      setMoodsLoading(true);
+      setMoodError("");
 
-    try {
-      const supabase = createClient();
+      try {
+        const supabase = createClient();
 
-      const { data: { user }, error: userError } =
-        await supabase.auth.getUser();
+        const { data: { user }, error: userError } =
+          await supabase.auth.getUser();
 
-      if (userError) throw userError;
-      if (!user) throw new Error("Please log in to view your moods.");
+        if (userError) throw userError;
+        if (!user) throw new Error("Please log in to view your moods.");
 
-      const { data, error } = await supabase
-        .from("moods")
-        .select("id, mood, intensity, note, created_at")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: true });
+        const { data, error } = await supabase
+          .from("moods")
+          .select("id, mood, intensity, note, created_at")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: true });
 
-      if (error) throw error;
+        if (error) throw error;
 
-      if (!cancelled) {
-        setMoods(
-          (data ?? []).map(item => ({
-            id: item.id,
-            createdAt: item.created_at,
-            day: new Date(item.created_at).toLocaleDateString(
-              "en-IN",
-              { day: "numeric",
-                month: "short"
-               }
-            ),
-            mood: item.mood,
-            intensity: item.intensity,
-            note: item.note ?? "",
-          }))
-        );
+        if (!cancelled) {
+          setMoods(
+            (data ?? []).map(item => ({
+              id: item.id,
+              createdAt: item.created_at,
+              day: new Date(item.created_at).toLocaleDateString(
+                "en-IN",
+                { day: "numeric", month: "short" }
+              ),
+              mood: item.mood,
+              intensity: item.intensity,
+              note: item.note ?? "",
+            }))
+          );
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setMoodError(
+            error instanceof Error ? error.message : "Could not load moods."
+          );
+        }
+      } finally {
+        if (!cancelled) setMoodsLoading(false);
       }
-    } catch (error) {
-      if (!cancelled) {
-        setMoodError(
-          error instanceof Error ? error.message : "Could not load moods."
-        );
-      }
-    } finally {
-      if (!cancelled) setMoodsLoading(false);
     }
-  }
 
-  loadMoods();
+    loadMoods();
 
-  return () => {
-    cancelled = true;
-  };
-}, []);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  async function loadJournal() {
-    setJournalLoading(true);
-    setJournalError("");
+    async function loadJournal() {
+      setJournalLoading(true);
+      setJournalError("");
 
-    try {
-      const supabase = createClient();
+      try {
+        const supabase = createClient();
 
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+        const {
+          data: { user },
+          error: userError,
+        } = await supabase.auth.getUser();
 
-      if (userError) throw userError;
-      if (!user) throw new Error("Please log in to view your journal.");
+        if (userError) throw userError;
+        if (!user) throw new Error("Please log in to view your journal.");
 
-      const { data, error } = await supabase
-        .from("journal_entries")
-        .select("id, content, created_at")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
+        const { data, error } = await supabase
+          .from("journal_entries")
+          .select("id, content, created_at")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false });
 
-      if (error) throw error;
+        if (error) throw error;
 
-      if (!cancelled) {
-        setJournal((data ?? []).map(item => item.content));
+        if (!cancelled) {
+          setJournal((data ?? []).map(item => item.content));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setJournalError(
+            error instanceof Error
+              ? error.message
+              : "Could not load journal entries."
+          );
+        }
+      } finally {
+        if (!cancelled) setJournalLoading(false);
       }
-    } catch (error) {
-      if (!cancelled) {
-        setJournalError(
-          error instanceof Error
-            ? error.message
-            : "Could not load journal entries."
-        );
-      }
-    } finally {
-      if (!cancelled) setJournalLoading(false);
     }
-  }
 
-  loadJournal();
+    loadJournal();
 
-  return () => {
-    cancelled = true;
-  };
-}, []);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     localStorage.setItem("mm_activities", String(activityCount));
@@ -356,49 +359,57 @@ useEffect(() => {
     localStorage.setItem("mm_chat", JSON.stringify(chat));
   }, [chat]);
 
+  // Save the Grounding Exercise completion status.
+  useEffect(() => {
+    localStorage.setItem(
+      "mm_grounding_completed",
+      JSON.stringify(groundingCompleted)
+    );
+  }, [groundingCompleted]);
+
   const filteredMoods = useMemo(() => {
-  if (analyticsRange === "all") {
-    return moods;
-  }
+    if (analyticsRange === "all") {
+      return moods;
+    }
 
-  const days = Number(analyticsRange);
-  const cutoff = new Date();
+    const days = Number(analyticsRange);
+    const cutoff = new Date();
 
-  cutoff.setDate(cutoff.getDate() - (days - 1));
-  cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - (days - 1));
+    cutoff.setHours(0, 0, 0, 0);
 
-  return moods.filter(item => {
-    return new Date(item.createdAt) >= cutoff;
-  });
-}, [moods, analyticsRange]);
+    return moods.filter(item => {
+      return new Date(item.createdAt) >= cutoff;
+    });
+  }, [moods, analyticsRange]);
 
-const chartData = useMemo(() => {
-  return filteredMoods.map(item => ({
-    day: item.day,
-    intensity: item.intensity
-  }));
-}, [filteredMoods]);
+  const chartData = useMemo(() => {
+    return filteredMoods.map(item => ({
+      day: item.day,
+      intensity: item.intensity
+    }));
+  }, [filteredMoods]);
 
-const averageIntensity = filteredMoods.length
-  ? (
-      filteredMoods.reduce(
-        (total, item) => total + item.intensity,
-        0
-      ) / filteredMoods.length
-    ).toFixed(1)
-  : "—";
+  const averageIntensity = filteredMoods.length
+    ? (
+        filteredMoods.reduce(
+          (total, item) => total + item.intensity,
+          0
+        ) / filteredMoods.length
+      ).toFixed(1)
+    : "—";
 
-const mostCommonMood = filteredMoods.length
-  ? Object.entries(
-      filteredMoods.reduce<Record<string, number>>(
-        (counts, item) => {
-          counts[item.mood] = (counts[item.mood] || 0) + 1;
-          return counts;
-        },
-        {}
-      )
-    ).sort((a, b) => b[1] - a[1])[0][0]
-  : "Not enough data";
+  const mostCommonMood = filteredMoods.length
+    ? Object.entries(
+        filteredMoods.reduce<Record<string, number>>(
+          (counts, item) => {
+            counts[item.mood] = (counts[item.mood] || 0) + 1;
+            return counts;
+          },
+          {}
+        )
+      ).sort((a, b) => b[1] - a[1])[0][0]
+    : "Not enough data";
 
   const themes = useMemo(() => {
     const journalContent = journal.join(" ").toLowerCase();
@@ -436,165 +447,159 @@ const mostCommonMood = filteredMoods.length
       .sort((a, b) => b.count - a.count);
   }, [journal]);
 
-  
-const sendMessage = async () => {
-  const value = message.trim();
+  const sendMessage = async () => {
+    const value = message.trim();
 
-  if (!value || isSending) return;
+    if (!value || isSending) return;
 
-  const next: Chat[] = [
-    ...chat,
-    { role: "user", text: value }
-  ];
+    const next: Chat[] = [
+      ...chat,
+      { role: "user", text: value }
+    ];
 
-  setChat(next);
-  setMessage("");
-  setChatError("");
-  setIsSending(true);
+    setChat(next);
+    setMessage("");
+    setChatError("");
+    setIsSending(true);
 
-  let assistantText = "";
+    let assistantText = "";
 
-  try {
-    const response = await fetch("/api/chat", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        messages: next.slice(-8)
-      })
-    });
-
-    if (!response.ok) {
-      let errorMessage = "Unable to contact the AI service.";
-
-      try {
-        const data = await response.json();
-        errorMessage = data.error || errorMessage;
-      } catch {
-        // Keep the default error message.
-      }
-
-      throw new Error(errorMessage);
-    }
-
-    if (!response.body) {
-      throw new Error("The AI service did not return a response stream.");
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-
-    // Add an empty assistant message.
-    setChat([
-      ...next,
-      { role: "assistant", text: "" }
-    ]);
-
-    while (true) {
-      const { done, value: chunk } = await reader.read();
-
-      if (done) break;
-
-      assistantText += decoder.decode(chunk, {
-        stream: true
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          messages: next.slice(-8)
+        })
       });
 
-      // Update the visible assistant message as text arrives.
+      if (!response.ok) {
+        let errorMessage = "Unable to contact the AI service.";
+
+        try {
+          const data = await response.json();
+          errorMessage = data.error || errorMessage;
+        } catch {
+          // Keep the default error message.
+        }
+
+        throw new Error(errorMessage);
+      }
+
+      if (!response.body) {
+        throw new Error("The AI service did not return a response stream.");
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      setChat([
+        ...next,
+        { role: "assistant", text: "" }
+      ]);
+
+      while (true) {
+        const { done, value: chunk } = await reader.read();
+
+        if (done) break;
+
+        assistantText += decoder.decode(chunk, {
+          stream: true
+        });
+
+        setChat([
+          ...next,
+          {
+            role: "assistant",
+            text: assistantText
+          }
+        ]);
+      }
+
+      assistantText += decoder.decode();
+
+      if (!assistantText.trim()) {
+        throw new Error("The AI returned an empty response. Please try again.");
+      }
+
       setChat([
         ...next,
         {
           role: "assistant",
-          text: assistantText
+          text: assistantText.trim()
         }
       ]);
+
+    } catch (error) {
+      console.error("MINDMATE frontend chat error:", error);
+
+      setChat(next);
+
+      setChatError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again."
+      );
+
+    } finally {
+      setIsSending(false);
     }
-
-    // Flush any remaining decoded characters.
-    assistantText += decoder.decode();
-
-    if (!assistantText.trim()) {
-      throw new Error("The AI returned an empty response. Please try again.");
-    }
-
-    setChat([
-      ...next,
-      {
-        role: "assistant",
-        text: assistantText.trim()
-      }
-    ]);
-
-  } catch (error) {
-    console.error("MINDMATE frontend chat error:", error);
-
-    // Remove the incomplete assistant message, if one was added.
-    setChat(next);
-
-    setChatError(
-      error instanceof Error
-        ? error.message
-        : "Something went wrong. Please try again."
-    );
-
-  } finally {
-    setIsSending(false);
-  }
-};
-
+  };
 
   const addMood = async () => {
-  setMoodError("");
-  setMoodSaving(true);
+    setMoodError("");
+    setMoodSaving(true);
 
-  try {
-    const supabase = createClient();
+    try {
+      const supabase = createClient();
 
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
 
-    if (userError) throw userError;
-    if (!user) throw new Error("Please log in to save your mood.");
+      if (userError) throw userError;
+      if (!user) throw new Error("Please log in to save your mood.");
 
-    const { data, error } = await supabase
-      .from("moods")
-      .insert({
-        user_id: user.id,
-        mood,
-        intensity,
-        note: note.trim() || null,
-      })
-      .select("id, mood, intensity, note, created_at")
-      .single();
+      const { data, error } = await supabase
+        .from("moods")
+        .insert({
+          user_id: user.id,
+          mood,
+          intensity,
+          note: note.trim() || null,
+        })
+        .select("id, mood, intensity, note, created_at")
+        .single();
 
-    if (error) throw error;
+      if (error) throw error;
 
-    setMoods(previous => [
-      ...previous,
-      {
-        id: data.id,
-        createdAt: data.created_at,
-        day: new Date(data.created_at).toLocaleDateString("en-IN", {
-          day: "numeric",
-          month: "short"
-        }),
-        mood: data.mood,
-        intensity: data.intensity,
-        note: data.note ?? "",
-      },
-    ]);
+      setMoods(previous => [
+        ...previous,
+        {
+          id: data.id,
+          createdAt: data.created_at,
+          day: new Date(data.created_at).toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short"
+          }),
+          mood: data.mood,
+          intensity: data.intensity,
+          note: data.note ?? "",
+        },
+      ]);
 
-    setNote("");
-  } catch (error) {
-    setMoodError(
-      error instanceof Error ? error.message : "Could not save mood."
-    );
-  } finally {
-    setMoodSaving(false);
-  }
-};
+      setNote("");
+    } catch (error) {
+      setMoodError(
+        error instanceof Error ? error.message : "Could not save mood."
+      );
+    } finally {
+      setMoodSaving(false);
+    }
+  };
 
   const addJournal = async () => {
     const content = journalText.trim();
@@ -639,237 +644,256 @@ const sendMessage = async () => {
     }
   };
 
-  
-const startCamera = async (
-  facingMode: "user" | "environment" = cameraFacingMode
-) => {
-  if (!cameraConsent) {
-    setVisionStatus("Please confirm the camera privacy notice first.");
-    return;
-  }
-
-  if (!navigator.mediaDevices?.getUserMedia) {
-    setVisionStatus("Camera access is not supported by this browser. Use HTTPS or localhost.");
-    return;
-  }
-
-  try {
-    setLoadingVision(true);
-    setVisionStatus("Requesting camera permission…");
-
-    // Stop any previous camera stream and detector.
-    cancelAnimationFrame(rafRef.current);
-    streamRef.current?.getTracks().forEach(track => track.stop());
-    streamRef.current = null;
-    landmarkerRef.current?.close();
-    landmarkerRef.current = null;
-
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: facingMode },
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
-      },
-      audio: false
-    });
-
-    streamRef.current = stream;
-
-    if (!videoRef.current) {
-      throw new Error("Camera preview is unavailable.");
+  const startCamera = async (
+    facingMode: "user" | "environment" = cameraFacingMode
+  ) => {
+    if (!cameraConsent) {
+      setVisionStatus("Please confirm the camera privacy notice first.");
+      return;
     }
 
-    videoRef.current.srcObject = stream;
-    await videoRef.current.play();
-
-    setCameraFacingMode(facingMode);
-    setCameraOn(true);
-    setVisionStatus("Camera active. Preparing face landmark detection…");
-
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-    );
-
-    const detectorOptions = {
-      baseOptions: {
-        modelAssetPath:
-        "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-      delegate: "GPU" as const
-    },
-    runningMode: "VIDEO" as const,
-    numFaces: 1,
-    outputFaceBlendshapes: true
-  };
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setVisionStatus("Camera access is not supported by this browser. Use HTTPS or localhost.");
+      return;
+    }
 
     try {
-      landmarkerRef.current = await FaceLandmarker.createFromOptions(
-        vision,
-        detectorOptions
+      setLoadingVision(true);
+      setVisionStatus("Requesting camera permission…");
+
+      cancelAnimationFrame(rafRef.current);
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      landmarkerRef.current?.close();
+      landmarkerRef.current = null;
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+
+      streamRef.current = stream;
+
+      if (!videoRef.current) {
+        throw new Error("Camera preview is unavailable.");
+      }
+
+      videoRef.current.srcObject = stream;
+      await videoRef.current.play();
+
+      setCameraFacingMode(facingMode);
+      setCameraOn(true);
+      setVisionStatus("Camera active. Preparing face landmark detection…");
+
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
       );
-    } catch {
-      // Fall back to CPU on devices without compatible GPU support.
-      landmarkerRef.current = await FaceLandmarker.createFromOptions(
-        vision,
-        {
-          ...detectorOptions,
-          baseOptions: {
-            ...detectorOptions.baseOptions,
-            delegate: "CPU"
+
+      const detectorOptions = {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+          delegate: "GPU" as const
+        },
+        runningMode: "VIDEO" as const,
+        numFaces: 1,
+        outputFaceBlendshapes: true
+      };
+
+      try {
+        landmarkerRef.current = await FaceLandmarker.createFromOptions(
+          vision,
+          detectorOptions
+        );
+      } catch {
+        landmarkerRef.current = await FaceLandmarker.createFromOptions(
+          vision,
+          {
+            ...detectorOptions,
+            baseOptions: {
+              ...detectorOptions.baseOptions,
+              delegate: "CPU"
+            }
+          }
+        );
+      }
+
+      setVisionStatus("Camera active. Looking for a face…");
+
+      const loop = () => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        const detector = landmarkerRef.current;
+
+        if (
+          video &&
+          canvas &&
+          detector &&
+          video.readyState >= 2 &&
+          video.videoWidth > 0
+        ) {
+          const result = detector.detectForVideo(
+            video,
+            performance.now()
+          );
+
+          const ctx = canvas.getContext("2d");
+
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+
+          ctx?.clearRect(0, 0, canvas.width, canvas.height);
+
+          const points = result.faceLandmarks?.[0] || [];
+
+          setLandmarkCount(points.length);
+          setFaceVisible(points.length > 0);
+
+          if (ctx && points.length > 0) {
+            ctx.fillStyle = "#75e6d0";
+
+            for (const point of points) {
+              ctx.beginPath();
+              ctx.arc(
+                point.x * canvas.width,
+                point.y * canvas.height,
+                2,
+                0,
+                Math.PI * 2
+              );
+              ctx.fill();
+            }
+
+            const minX = Math.min(...points.map(point => point.x)) * canvas.width;
+            const maxX = Math.max(...points.map(point => point.x)) * canvas.width;
+            const minY = Math.min(...points.map(point => point.y)) * canvas.height;
+            const maxY = Math.max(...points.map(point => point.y)) * canvas.height;
+
+            const padding = 20;
+
+            const x = Math.max(0, minX - padding);
+            const y = Math.max(0, minY - padding);
+            const width = Math.min(canvas.width - x, maxX - minX + padding * 2);
+            const height = Math.min(canvas.height - y, maxY - minY + padding * 2);
+
+            ctx.strokeStyle = "#75e6d0";
+            ctx.lineWidth = 3;
+
+            ctx.beginPath();
+            ctx.roundRect(x, y, width, height, 18);
+            ctx.stroke();
+          }
+
+          const now = performance.now();
+
+          if (now - lastUiUpdateRef.current >= 500) {
+            lastUiUpdateRef.current = now;
+
+            if (points.length === 0) {
+              setSmileCue("No face detected");
+              setExpressionCue("Waiting for face detection");
+              setExpressionStrength(0);
+              setVisionStatus(
+                "No face visible. Move into the frame and check your lighting."
+              );
+            } else {
+              const categories =
+                result.faceBlendshapes?.[0]?.categories ?? [];
+
+              const getScore = (name: string) =>
+                categories.find(item => item.categoryName === name)?.score ?? 0;
+
+              const smile =
+                (getScore("mouthSmileLeft") +
+                  getScore("mouthSmileRight")) / 2;
+
+              const frown =
+                (getScore("mouthFrownLeft") +
+                  getScore("mouthFrownRight")) / 2;
+
+              const browDown =
+                (getScore("browDownLeft") +
+                  getScore("browDownRight")) / 2;
+
+              const raisedBrow = getScore("browInnerUp");
+
+              const blinking =
+                (getScore("eyeBlinkLeft") +
+                  getScore("eyeBlinkRight")) / 2;
+
+              let cue = "Neutral-looking expression";
+              let strength = 0;
+
+              if (smile > 0.45) {
+                cue = "Smiling expression";
+                strength = smile;
+              } else if (frown > 0.40) {
+                cue = "Frowning expression";
+                strength = frown;
+              } else if (browDown > 0.50) {
+                cue = "Lowered eyebrows";
+                strength = browDown;
+              } else if (raisedBrow > 0.45) {
+                cue = "Raised eyebrows";
+                strength = raisedBrow;
+              } else if (blinking > 0.65) {
+                cue = "Eyes appear closed or blinking";
+                strength = blinking;
+              }
+
+              setSmileCue(smile > 0.45 ? "Smile movement detected" : "No strong smile cue");
+              setExpressionCue(cue);
+              setExpressionStrength(Math.round(strength * 100));
+
+              setVisionStatus(
+                "Face detected. Facial-expression signals are being analyzed locally."
+              );
+            }
           }
         }
+
+        if (streamRef.current?.active) {
+          rafRef.current = requestAnimationFrame(loop);
+        }
+      };
+
+      loop();
+    } catch (error) {
+      cancelAnimationFrame(rafRef.current);
+
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+
+      landmarkerRef.current?.close();
+      landmarkerRef.current = null;
+
+      setCameraOn(false);
+      setFaceVisible(false);
+      setLandmarkCount(0);
+
+      setVisionStatus(
+        error instanceof Error
+          ? `Could not start camera: ${error.message}`
+          : "Could not start camera. Check browser permissions."
       );
+    } finally {
+      setLoadingVision(false);
     }
+  };
 
-    setVisionStatus("Camera active. Looking for a face…");
-
-    const loop = () => {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      const detector = landmarkerRef.current;
-
-      if (
-        video &&
-        canvas &&
-        detector &&
-        video.readyState >= 2 &&
-        video.videoWidth > 0
-      ) {
-        const result = detector.detectForVideo(
-          video,
-          performance.now()
-        );
-
-        const ctx = canvas.getContext("2d");
-
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-
-        ctx?.clearRect(0, 0, canvas.width, canvas.height);
-
-        const points = result.faceLandmarks?.[0] || [];
-
-        setLandmarkCount(points.length);
-        setFaceVisible(points.length > 0);
-
-        
-if (ctx && points.length > 0) {
-  // Draw facial landmarks.
-  ctx.fillStyle = "#75e6d0";
-
-  for (const point of points) {
-    ctx.beginPath();
-    ctx.arc(
-      point.x * canvas.width,
-      point.y * canvas.height,
-      2,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-  }
-
-  // Calculate the face boundary from detected landmarks.
-  const minX = Math.min(...points.map(point => point.x)) * canvas.width;
-  const maxX = Math.max(...points.map(point => point.x)) * canvas.width;
-  const minY = Math.min(...points.map(point => point.y)) * canvas.height;
-  const maxY = Math.max(...points.map(point => point.y)) * canvas.height;
-
-  const padding = 20;
-
-  const x = Math.max(0, minX - padding);
-  const y = Math.max(0, minY - padding);
-  const width = Math.min(canvas.width - x, maxX - minX + padding * 2);
-  const height = Math.min(canvas.height - y, maxY - minY + padding * 2);
-
-  // Draw a rounded tracking rectangle.
-  ctx.strokeStyle = "#75e6d0";
-  ctx.lineWidth = 3;
-
-  ctx.beginPath();
-  ctx.roundRect(x, y, width, height, 18);
-  ctx.stroke();
-}
-
-
-        const now = performance.now();
-
-if (now - lastUiUpdateRef.current >= 500) {
-  lastUiUpdateRef.current = now;
-
-  if (points.length === 0) {
-    setSmileCue("No face detected");
-    setExpressionCue("Waiting for face detection");
-    setExpressionStrength(0);
-    setVisionStatus(
-      "No face visible. Move into the frame and check your lighting."
-    );
-  } else {
-    const categories =
-      result.faceBlendshapes?.[0]?.categories ?? [];
-
-    const getScore = (name: string) =>
-      categories.find(item => item.categoryName === name)?.score ?? 0;
-
-    const smile =
-      (getScore("mouthSmileLeft") +
-        getScore("mouthSmileRight")) / 2;
-
-    const frown =
-      (getScore("mouthFrownLeft") +
-        getScore("mouthFrownRight")) / 2;
-
-    const browDown =
-      (getScore("browDownLeft") +
-        getScore("browDownRight")) / 2;
-
-    const raisedBrow = getScore("browInnerUp");
-
-    const blinking =
-      (getScore("eyeBlinkLeft") +
-        getScore("eyeBlinkRight")) / 2;
-
-    let cue = "Neutral-looking expression";
-    let strength = 0;
-
-    if (smile > 0.45) {
-      cue = "Smiling expression";
-      strength = smile;
-    } else if (frown > 0.40) {
-      cue = "Frowning expression";
-      strength = frown;
-    } else if (browDown > 0.50) {
-      cue = "Lowered eyebrows";
-      strength = browDown;
-    } else if (raisedBrow > 0.45) {
-      cue = "Raised eyebrows";
-      strength = raisedBrow;
-    } else if (blinking > 0.65) {
-      cue = "Eyes appear closed or blinking";
-      strength = blinking;
-    }
-
-    setSmileCue(smile > 0.45 ? "Smile movement detected" : "No strong smile cue");
-    setExpressionCue(cue);
-    setExpressionStrength(Math.round(strength * 100));
-
-    setVisionStatus(
-      "Face detected. Facial-expression signals are being analyzed locally."
-    );
-  }
-}
-      }
-
-      if (streamRef.current?.active) {
-        rafRef.current = requestAnimationFrame(loop);
-      }
-    };
-
-    loop();
-  } catch (error) {
+  const stopCamera = () => {
     cancelAnimationFrame(rafRef.current);
 
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
 
     landmarkerRef.current?.close();
     landmarkerRef.current = null;
@@ -877,53 +901,18 @@ if (now - lastUiUpdateRef.current >= 500) {
     setCameraOn(false);
     setFaceVisible(false);
     setLandmarkCount(0);
-
-    setVisionStatus(
-      error instanceof Error
-        ? `Could not start camera: ${error.message}`
-        : "Could not start camera. Check browser permissions."
-    );
-  } finally {
-    setLoadingVision(false);
-  }
-};
-
-const stopCamera = () => {
-  cancelAnimationFrame(rafRef.current);
-
-  streamRef.current?.getTracks().forEach(track => track.stop());
-  streamRef.current = null;
-
-  if (videoRef.current) {
-    videoRef.current.srcObject = null;
-  }
-
-  landmarkerRef.current?.close();
-  landmarkerRef.current = null;
-
-  setCameraOn(false);
-  setFaceVisible(false);
-  setLandmarkCount(0);
-  setSmileCue("—");
-  setExpressionCue("Camera stopped");
-  setExpressionStrength(0);
-  setVisionStatus("Camera stopped.");
-};
-
-const switchCamera = async () => {
-  const nextMode =
-    cameraFacingMode === "user" ? "environment" : "user";
-
-  await startCamera(nextMode);
-};
-
-useEffect(() => {
-  return () => {
-    cancelAnimationFrame(rafRef.current);
-    streamRef.current?.getTracks().forEach(track => track.stop());
-    landmarkerRef.current?.close();
+    setSmileCue("—");
+    setExpressionCue("Camera stopped");
+    setExpressionStrength(0);
+    setVisionStatus("Camera stopped.");
   };
-}, []);
+
+  const switchCamera = async () => {
+    const nextMode =
+      cameraFacingMode === "user" ? "environment" : "user";
+
+    await startCamera(nextMode);
+  };
 
   useEffect(() => {
     return () => {
@@ -1003,7 +992,7 @@ useEffect(() => {
             className="secondary full"
             onClick={() => setSection("AI Companion")}
           >
-            Open AI companion <ChevronRight size={16} />
+            Open AI Companion <ChevronRight size={16} />
           </button>
         </Panel>
 
@@ -1121,29 +1110,30 @@ useEffect(() => {
             </div>
           </div>
         )}
+
         {chatError && (
-  <div
-    role="alert"
-    style={{
-      padding: "12px",
-      marginTop: "10px",
-      borderRadius: "10px",
-      background: "rgba(255, 100, 100, 0.08)",
-      color: "#d97777",
-      fontSize: "14px"
-    }}
-  >
-    {chatError}
-    <button
-      type="button"
-      className="text-btn"
-      onClick={() => setChatError("")}
-      style={{ marginLeft: "10px" }}
-    >
-      Dismiss
-    </button>
-  </div>
-)}
+          <div
+            role="alert"
+            style={{
+              padding: "12px",
+              marginTop: "10px",
+              borderRadius: "10px",
+              background: "rgba(255, 100, 100, 0.08)",
+              color: "#d97777",
+              fontSize: "14px"
+            }}
+          >
+            {chatError}
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => setChatError("")}
+              style={{ marginLeft: "10px" }}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="suggestions">
@@ -1232,17 +1222,17 @@ useEffect(() => {
         />
 
         <button
-           className="primary full"
+          className="primary full"
           onClick={addMood}
           disabled={moodSaving || moodsLoading}
         >
           <Check size={17} />
-           {moodSaving ? "Saving..." : "Save check-in"}
+          {moodSaving ? "Saving..." : "Save check-in"}
         </button>
         {moodError && (
-        <p className="tiny" role="alert">
-           {moodError}
-        </p>
+          <p className="tiny" role="alert">
+            {moodError}
+          </p>
         )}
       </Panel>
 
@@ -1263,124 +1253,121 @@ useEffect(() => {
     </div>
   );
 
-
   const renderInsights = () => (
-   <div className="stack">
-
-    <Panel>
-      <div className="panel-head">
-        <div>
-          <div className="eyebrow">YOUR WELLNESS ANALYTICS</div>
-          <h2>Mood overview</h2>
-        </div>
-        <BarChart3 />
-      </div>
-
-      <div className="mood-options">
-        {[
-          { label: "7 Days", value: "7" },
-          { label: "30 Days", value: "30" },
-          { label: "All Time", value: "all" }
-        ].map(option => (
-          <button
-            key={option.value}
-            className={`mood-option ${
-              analyticsRange === option.value ? "selected" : ""
-            }`}
-            onClick={() => setAnalyticsRange(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid three">
-        <div className="metric-card">
-          <div className="muted">Total check-ins</div>
-          <div className="metric">
-            {filteredMoods.length}
-          </div>
-        </div>
-
-        <div className="metric-card">
-          <div className="muted">Average intensity</div>
-          <div className="metric">
-            {averageIntensity}
-            <small>/10</small>
-          </div>
-        </div>
-
-        <div className="metric-card">
-          <div className="muted">Most common mood</div>
-          <div className="metric small-metric">
-            {mostCommonMood}
-          </div>
-        </div>
-      </div>
-    </Panel>
-
-    <Panel>
-      <div className="eyebrow">MOOD HISTORY</div>
-      <h2>Your self-reported intensity</h2>
-
-      {filteredMoods.length > 0 ? (
-        <MoodChart data={chartData} />
-      ) : (
-        <p className="muted">
-          No mood check-ins found for this period.
-          Start by recording your mood in Mood Tracker.
-        </p>
-      )}
-
-      <p className="tiny muted">
-        This chart displays the intensity you reported
-        yourself. It does not measure stress or diagnose
-        a mental health condition.
-      </p>
-    </Panel>
-
-    <div className="grid two">
+    <div className="stack">
       <Panel>
-        <div className="eyebrow">JOURNAL THEME EXPLORER</div>
-        <h2>Recurring themes</h2>
+        <div className="panel-head">
+          <div>
+            <div className="eyebrow">YOUR WELLNESS ANALYTICS</div>
+            <h2>Mood overview</h2>
+          </div>
+          <BarChart3 />
+        </div>
 
-        {themes.length ? (
-          themes.map(theme => (
-            <div className="theme-row" key={theme.name}>
-              <span>{theme.name}</span>
-              <b>{theme.count} mentions</b>
+        <div className="mood-options">
+          {[
+            { label: "7 Days", value: "7" },
+            { label: "30 Days", value: "30" },
+            { label: "All Time", value: "all" }
+          ].map(option => (
+            <button
+              key={option.value}
+              className={`mood-option ${
+                analyticsRange === option.value ? "selected" : ""
+              }`}
+              onClick={() => setAnalyticsRange(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid three">
+          <div className="metric-card">
+            <div className="muted">Total check-ins</div>
+            <div className="metric">
+              {filteredMoods.length}
             </div>
-          ))
+          </div>
+
+          <div className="metric-card">
+            <div className="muted">Average intensity</div>
+            <div className="metric">
+              {averageIntensity}
+              <small>/10</small>
+            </div>
+          </div>
+
+          <div className="metric-card">
+            <div className="muted">Most common mood</div>
+            <div className="metric small-metric">
+              {mostCommonMood}
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel>
+        <div className="eyebrow">MOOD HISTORY</div>
+        <h2>Your self-reported intensity</h2>
+
+        {filteredMoods.length > 0 ? (
+          <MoodChart data={chartData} />
         ) : (
           <p className="muted">
-            Add journal entries to explore recurring themes.
+            No mood check-ins found for this period.
+            Start by recording your mood in Mood Tracker.
           </p>
         )}
-      </Panel>
 
-      <Panel>
-        <div className="eyebrow">PERSONALIZED REFLECTION</div>
-        <h2>A gentle observation</h2>
-
-        <p>
-          {themes.length
-            ? `Your journal mentions ${
-                themes[0].name.toLowerCase()
-              } most often among the themes this demo tracks. Does that feel relevant to you?`
-            : "Your reflections can help you notice patterns over time."}
+        <p className="tiny muted">
+          This chart displays the intensity you reported
+          yourself. It does not measure stress or diagnose
+          a mental health condition.
         </p>
-
-        <button
-          className="secondary full"
-          onClick={() => setSection("Thought Journal")}
-        >
-          Add a journal entry
-        </button>
       </Panel>
-    </div>
-  </div>
-);
 
+      <div className="grid two">
+        <Panel>
+          <div className="eyebrow">JOURNAL THEME EXPLORER</div>
+          <h2>Recurring themes</h2>
+
+          {themes.length ? (
+            themes.map(theme => (
+              <div className="theme-row" key={theme.name}>
+                <span>{theme.name}</span>
+                <b>{theme.count} mentions</b>
+              </div>
+            ))
+          ) : (
+            <p className="muted">
+              Add journal entries to explore recurring themes.
+            </p>
+          )}
+        </Panel>
+
+        <Panel>
+          <div className="eyebrow">PERSONALIZED REFLECTION</div>
+          <h2>A gentle observation</h2>
+
+          <p>
+            {themes.length
+              ? `Your journal mentions ${
+                  themes[0].name.toLowerCase()
+                } most often among the themes this demo tracks. Does that feel relevant to you?`
+              : "Your reflections can help you notice patterns over time."}
+          </p>
+
+          <button
+            className="secondary full"
+            onClick={() => setSection("Thought Journal")}
+          >
+            Add a journal entry
+          </button>
+        </Panel>
+      </div>
+    </div>
+  );
 
   const renderStudio = () => (
     <div className="grid two">
@@ -1439,11 +1426,34 @@ useEffect(() => {
         ))}
 
         <button
-          className="secondary full"
-          onClick={() => setActivityCount(count => count + 1)}
+          type="button"
+          className={groundingCompleted ? "completed-btn full" : "secondary full"}
+          onClick={() => {
+            if (!groundingCompleted) {
+              setGroundingCompleted(true);
+              setActivityCount(count => count + 1);
+            }
+          }}
+          disabled={groundingCompleted}
         >
-          Mark as completed
+          {groundingCompleted ? (
+            <>
+              <Check size={17} />
+              Completed
+            </>
+          ) : (
+            <>
+              <Check size={17} />
+              Mark as completed
+            </>
+          )}
         </button>
+
+        {groundingCompleted && (
+          <p className="success-text">
+            Well done! You completed your grounding exercise.
+          </p>
+        )}
       </Panel>
 
       <Panel className="wide">
@@ -1469,224 +1479,218 @@ useEffect(() => {
     </div>
   );
 
-  
-const renderVision = () => {
-  const suggestion =
-    selfReportedFeeling === "Stressed"
-      ? "Try a gentle breathing exercise. Breathe comfortably and take a short pause."
-      : selfReportedFeeling === "Low"
-      ? "Consider writing down one thing that has been on your mind or reaching out to someone you trust."
-      : selfReportedFeeling === "Overwhelmed"
-      ? "Try the 5–4–3–2–1 grounding exercise. Focus on your surroundings one step at a time."
-      : selfReportedEnergy === "Low"
-      ? "Consider taking a gentle break, drinking some water, or doing a small activity at your own pace."
-      : selfReportedEnergy === "High"
-      ? "You could use your energy for a short walk, a creative activity, or something you enjoy."
-      : selfReportedFeeling === "Calm" || selfReportedFeeling === "Happy"
-      ? "Take a moment to appreciate how you're feeling. You could record this moment in your journal."
-      : "Choose how you're feeling and your energy level to receive a wellness suggestion.";
+  const renderVision = () => {
+    const suggestion =
+      selfReportedFeeling === "Stressed"
+        ? "Try a gentle breathing exercise. Breathe comfortably and take a short pause."
+        : selfReportedFeeling === "Low"
+        ? "Consider writing down one thing that has been on your mind or reaching out to someone you trust."
+        : selfReportedFeeling === "Overwhelmed"
+        ? "Try the 5–4–3–2–1 grounding exercise. Focus on your surroundings one step at a time."
+        : selfReportedEnergy === "Low"
+        ? "Consider taking a gentle break, drinking some water, or doing a small activity at your own pace."
+        : selfReportedEnergy === "High"
+        ? "You could use your energy for a short walk, a creative activity, or something you enjoy."
+        : selfReportedFeeling === "Calm" || selfReportedFeeling === "Happy"
+        ? "Take a moment to appreciate how you're feeling. You could record this moment in your journal."
+        : "Choose how you're feeling and your energy level to receive a wellness suggestion.";
 
-  return (
-    <div className="stack">
-      <Panel>
-        <div className="panel-head">
-          <div>
-            <div className="eyebrow">OPTIONAL CAMERA CHECK-IN</div>
-            <h2>MINDMATE Vision</h2>
-          </div>
-          <Camera />
-        </div>
-
-        <div className="privacy-box">
-          <LockKeyhole size={18} />
-          <div>
-            <b>Your camera, your choice</b>
-            <p>
-              Camera access starts only after you press Start and grant
-              browser permission. Face landmarks are processed locally.
-              No video or face image is uploaded or saved by this feature.
-              You can use every other feature without enabling the camera.
-            </p>
-          </div>
-        </div>
-
-        <label className="consent">
-          <input
-            type="checkbox"
-            checked={cameraConsent}
-            onChange={event => setCameraConsent(event.target.checked)}
-          />
-          I understand and consent to an optional, local camera check-in.
-        </label>
-
-        <div className="camera-frame">
-          <video ref={videoRef} muted playsInline />
-          <canvas ref={canvasRef} />
-
-          {!cameraOn && (
-            <div className="camera-placeholder">
-              <Camera size={38} />
-              <span>Camera preview appears here</span>
-            </div>
-          )}
-        </div>
-
-        
-<div className="camera-actions">
-  {!cameraOn ? (
-    <button
-      className="primary"
-      disabled={loadingVision || !cameraConsent}
-      onClick={() => startCamera()}
-    >
-      {loadingVision ? "Starting…" : "Start camera check-in"}
-    </button>
-  ) : (
-    <>
-      <button
-        className="secondary"
-        onClick={switchCamera}
-        disabled={loadingVision}
-      >
-        <Camera size={16} />
-        Switch camera
-      </button>
-
-      <button className="danger" onClick={stopCamera}>
-        <X size={16} />
-        Stop camera
-      </button>
-    </>
-  )}
-</div>
-
-<div className="camera-status">
-  <span className={`camera-status-dot ${faceVisible ? "active" : ""}`} />
-  <b>
-    {!cameraOn
-      ? "Camera off"
-      : faceVisible
-      ? "Face visible"
-      : "Looking for a face…"}
-  </b>
-</div>
-
-<p className="muted">{visionStatus}</p>
-
-        <p className="muted">{visionStatus}</p>
-      </Panel>
-
-      <div className="grid two">
+    return (
+      <div className="stack">
         <Panel>
-          <div className="eyebrow">LANDMARK VISUALIZATION</div>
-          <div className="metric">{landmarkCount || "—"}</div>
+          <div className="panel-head">
+            <div>
+              <div className="eyebrow">OPTIONAL CAMERA CHECK-IN</div>
+              <h2>MINDMATE Vision</h2>
+            </div>
+            <Camera />
+          </div>
+
+          <div className="privacy-box">
+            <LockKeyhole size={18} />
+            <div>
+              <b>Your camera, your choice</b>
+              <p>
+                Camera access starts only after you press Start and grant
+                browser permission. Face landmarks are processed locally.
+                No video or face image is uploaded or saved by this feature.
+                You can use every other feature without enabling the camera.
+              </p>
+            </div>
+          </div>
+
+          <label className="consent">
+            <input
+              type="checkbox"
+              checked={cameraConsent}
+              onChange={event => setCameraConsent(event.target.checked)}
+            />
+            I understand and consent to an optional, local camera check-in.
+          </label>
+
+          <div className="camera-frame">
+            <video ref={videoRef} muted playsInline />
+            <canvas ref={canvasRef} />
+
+            {!cameraOn && (
+              <div className="camera-placeholder">
+                <Camera size={38} />
+                <span>Camera preview appears here</span>
+              </div>
+            )}
+          </div>
+
+          <div className="camera-actions">
+            {!cameraOn ? (
+              <button
+                className="primary"
+                disabled={loadingVision || !cameraConsent}
+                onClick={() => startCamera()}
+              >
+                {loadingVision ? "Starting…" : "Start camera check-in"}
+              </button>
+            ) : (
+              <>
+                <button
+                  className="secondary"
+                  onClick={switchCamera}
+                  disabled={loadingVision}
+                >
+                  <Camera size={16} />
+                  Switch camera
+                </button>
+
+                <button className="danger" onClick={stopCamera}>
+                  <X size={16} />
+                  Stop camera
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="camera-status">
+            <span className={`camera-status-dot ${faceVisible ? "active" : ""}`} />
+            <b>
+              {!cameraOn
+                ? "Camera off"
+                : faceVisible
+                ? "Face visible"
+                : "Looking for a face…"}
+            </b>
+          </div>
+
+          <p className="muted">{visionStatus}</p>
+        </Panel>
+
+        <div className="grid two">
+          <Panel>
+            <div className="eyebrow">LANDMARK VISUALIZATION</div>
+            <div className="metric">{landmarkCount || "—"}</div>
+            <p className="muted">
+              Facial landmarks detected in the current camera frame.
+            </p>
+            <p className="tiny muted">
+              This represents visible facial geometry, not an emotional state.
+            </p>
+          </Panel>
+
+          <Panel>
+            <div className="eyebrow">FACIAL EXPRESSION SIGNAL</div>
+
+            <div className="metric small-metric">
+              {expressionCue}
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              <div style={{
+                display: "flex",
+                justifyContent: "space-between",
+                marginBottom: 8
+              }}>
+                <span className="muted">Signal strength</span>
+                <b>{expressionStrength}%</b>
+              </div>
+
+              <div style={{
+                height: 8,
+                borderRadius: 20,
+                background: "rgba(128,128,128,0.2)",
+                overflow: "hidden"
+              }}>
+                <div style={{
+                  width: `${expressionStrength}%`,
+                  height: "100%",
+                  borderRadius: 20,
+                  background: "#75e6d0",
+                  transition: "width 0.3s ease"
+                }} />
+              </div>
+            </div>
+
+            <p className="tiny muted">
+              This is a facial-expression model score, not a measure of
+              emotional intensity or a confirmed emotional state.
+            </p>
+          </Panel>
+        </div>
+
+        <Panel>
+          <div className="eyebrow">PERSONAL SELF-REFLECTION</div>
+          <h2>How are you feeling today?</h2>
           <p className="muted">
-            Facial landmarks detected in the current camera frame.
+            Your feelings are personal. Choose the description that feels
+            closest to your experience. There are no right or wrong answers.
           </p>
-          <p className="tiny muted">
-            This represents visible facial geometry, not an emotional state.
-          </p>
+
+          <div className="mood-options">
+            {["Calm", "Happy", "Stressed", "Low", "Overwhelmed"].map(value => (
+              <button
+                type="button"
+                key={value}
+                className={`mood-option ${
+                  selfReportedFeeling === value ? "selected" : ""
+                }`}
+                onClick={() => setSelfReportedFeeling(value)}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+
+          <div className="eyebrow" style={{ marginTop: "24px" }}>
+            YOUR ENERGY LEVEL
+          </div>
+
+          <div className="mood-options">
+            {["Low", "Moderate", "High"].map(value => (
+              <button
+                type="button"
+                key={value}
+                className={`mood-option ${
+                  selfReportedEnergy === value ? "selected" : ""
+                }`}
+                onClick={() => setSelfReportedEnergy(value)}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
         </Panel>
 
         <Panel>
-  <div className="eyebrow">FACIAL EXPRESSION SIGNAL</div>
+          <div className="eyebrow">YOUR WELLNESS SUGGESTION</div>
+          <h2>A small step for yourself</h2>
 
-  <div className="metric small-metric">
-    {expressionCue}
-  </div>
+          <p className="muted">{suggestion}</p>
 
-  <div style={{ marginTop: 16 }}>
-    <div style={{
-      display: "flex",
-      justifyContent: "space-between",
-      marginBottom: 8
-    }}>
-      <span className="muted">Signal strength</span>
-      <b>{expressionStrength}%</b>
-    </div>
-
-    <div style={{
-      height: 8,
-      borderRadius: 20,
-      background: "rgba(128,128,128,0.2)",
-      overflow: "hidden"
-    }}>
-      <div style={{
-        width: `${expressionStrength}%`,
-        height: "100%",
-        borderRadius: 20,
-        background: "#75e6d0",
-        transition: "width 0.3s ease"
-      }} />
-    </div>
-  </div>
-
-  <p className="tiny muted">
-    This is a facial-expression model score, not a measure of
-    emotional intensity or a confirmed emotional state.
-  </p>
-</Panel>
+          <p className="tiny muted">
+            This suggestion is based only on your self-reported choices.
+            It is not a medical assessment or diagnosis.
+          </p>
+        </Panel>
       </div>
-
-      <Panel>
-        <div className="eyebrow">PERSONAL SELF-REFLECTION</div>
-        <h2>How are you feeling today?</h2>
-        <p className="muted">
-          Your feelings are personal. Choose the description that feels
-          closest to your experience. There are no right or wrong answers.
-        </p>
-
-        <div className="mood-options">
-          {["Calm", "Happy", "Stressed", "Low", "Overwhelmed"].map(value => (
-            <button
-              type="button"
-              key={value}
-              className={`mood-option ${
-                selfReportedFeeling === value ? "selected" : ""
-              }`}
-              onClick={() => setSelfReportedFeeling(value)}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
-
-        <div className="eyebrow" style={{ marginTop: "24px" }}>
-          YOUR ENERGY LEVEL
-        </div>
-
-        <div className="mood-options">
-          {["Low", "Moderate", "High"].map(value => (
-            <button
-              type="button"
-              key={value}
-              className={`mood-option ${
-                selfReportedEnergy === value ? "selected" : ""
-              }`}
-              onClick={() => setSelfReportedEnergy(value)}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
-      </Panel>
-
-      <Panel>
-        <div className="eyebrow">YOUR WELLNESS SUGGESTION</div>
-        <h2>A small step for yourself</h2>
-
-        <p className="muted">{suggestion}</p>
-
-        <p className="tiny muted">
-          This suggestion is based only on your self-reported choices.
-          It is not a medical assessment or diagnosis.
-        </p>
-      </Panel>
-
-    </div>
-  );
-};
-
+    );
+  };
 
   const renderJournal = () => (
     <div className="grid two">
@@ -1710,15 +1714,15 @@ const renderVision = () => {
           onClick={addJournal}
           disabled={journalSaving || journalLoading || !journalText.trim()}
         >
-        <Plus size={17} />
-         {journalSaving ? "Saving..." : "Save reflection"}
+          <Plus size={17} />
+          {journalSaving ? "Saving..." : "Save reflection"}
         </button>
 
-          {journalError && (
-        <p className="tiny" role="alert">
-         {journalError}
-        </p>
-)}
+        {journalError && (
+          <p className="tiny" role="alert">
+            {journalError}
+          </p>
+        )}
       </Panel>
 
       <Panel>
@@ -1897,35 +1901,51 @@ const renderVision = () => {
             <small>Your well-being matters.</small>
           </div>
 
-        <div className="profile-mini">
-          <button
-            type="button"
-            onClick={() => setSection("My Profile")}
-            aria-label="View my profile"
-            title="View my profile"
-            style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0, padding: 0, border: 0, background: "transparent", color: "inherit", textAlign: "left", cursor: "pointer" }}
-          >
-            <div className="profile-avatar">
-              {userName ? userName.charAt(0).toUpperCase() : "M"}
-            </div>
-            <div className="profile-details" style={{ minWidth: 0 }}>
-              <b>
-                {userLoading ? "Loading account…" : userName || "My Account"}
-              </b>
-              <small style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {userLoading ? "Please wait" : userEmail || "Not signed in"}
-              </small>
-              <small style={{ opacity: 0.8 }}>View profile</small>
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="logout-button"
-          >
-            Log Out
-          </button>
-        </div>
+          <div className="profile-mini">
+            <button
+              type="button"
+              onClick={() => setSection("My Profile")}
+              aria-label="View my profile"
+              title="View my profile"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                flex: 1,
+                minWidth: 0,
+                padding: 0,
+                border: 0,
+                background: "transparent",
+                color: "inherit",
+                textAlign: "left",
+                cursor: "pointer"
+              }}
+            >
+              <div className="profile-avatar">
+                {userName ? userName.charAt(0).toUpperCase() : "M"}
+              </div>
+              <div className="profile-details" style={{ minWidth: 0 }}>
+                <b>
+                  {userLoading ? "Loading account…" : userName || "My Account"}
+                </b>
+                <small style={{
+                  display: "block",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis"
+                }}>
+                  {userLoading ? "Please wait" : userEmail || "Not signed in"}
+                </small>
+                <small style={{ opacity: 0.8 }}>View profile</small>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="logout-button"
+            >
+              Log Out
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -2000,10 +2020,10 @@ const renderVision = () => {
                 {navName === "AI Companion"
                   ? "Chat"
                   : navName === "Mood Tracker"
-                    ? "Mood"
-                    : navName === "Vision Check-in"
-                      ? "Vision"
-                      : navName}
+                  ? "Mood"
+                  : navName === "Vision Check-in"
+                  ? "Vision"
+                  : navName}
               </small>
             </button>
           );

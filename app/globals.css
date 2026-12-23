@@ -62,3 +62,19 @@
     aspect-ratio: 3 / 4;
   }
 }
+.completed-btn {
+  background: #16875d !important;
+  color: #ffffff !important;
+  border: 1px solid #16875d !important;
+  cursor: default !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.25s ease;
+  opacity: 1 !important;
+}
+
+.completed-btn:disabled {
+  opacity: 1 !important;
+}
