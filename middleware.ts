@@ -33,14 +33,33 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const isAuthPage = pathname === "/login" || pathname === "/signup";
 
-  if (!user && !isAuthPage) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  const isDashboardPage =
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/");
+
+  const isAuthPage =
+    pathname === "/login" ||
+    pathname === "/signup";
+
+  // Keep the landing page public.
+  if (pathname === "/") {
+    return response;
   }
 
-  if (user && isAuthPage) {
-    return NextResponse.redirect(new URL("/", request.url));
+  // Protect the dashboard.
+  if (isDashboardPage && !user) {
+    return NextResponse.redirect(
+      new URL("/login", request.url)
+    );
+  }
+
+  // Logged-in users should go to their dashboard
+  // instead of seeing login or signup again.
+  if (isAuthPage && user) {
+    return NextResponse.redirect(
+      new URL("/dashboard", request.url)
+    );
   }
 
   return response;

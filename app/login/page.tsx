@@ -5,9 +5,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import styles from "../auth.module.css";
 
 export default function LoginPage() {
   const router = useRouter();
+  const supabase = createClient();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -16,121 +18,156 @@ export default function LoginPage() {
 
   async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
     setError("");
     setLoading(true);
 
     try {
-      const supabase = createClient();
+      const { error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
 
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      if (loginError) {
+        setError(loginError.message);
+        return;
+      }
 
-      if (error) throw error;
-
-      router.replace("/");
+      router.replace("/dashboard");
       router.refresh();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Login failed."
-      );
+    } catch {
+      setError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <main style={{
-      minHeight: "100vh",
-      display: "grid",
-      placeItems: "center",
-      background: "#101323",
-      color: "#f3f4fb",
-      padding: "24px"
-    }}>
-      <form onSubmit={handleLogin} style={{
-        width: "100%",
-        maxWidth: "420px",
-        padding: "32px",
-        borderRadius: "18px",
-        background: "#171c2d",
-        border: "1px solid #2b334b"
-      }}>
-        <h1 style={{ fontSize: "28px", marginBottom: "8px" }}>
-          Welcome Back
-        </h1>
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <Link href="/" className={styles.logo}>
+          <span className={styles.logoIcon}>✳</span>
+          mindmate<span className={styles.logoDot}>.</span>
+        </Link>
 
-        <p style={{ color: "#9ba4ba", marginBottom: "24px" }}>
-          Log in to your MINDMATE account.
-        </p>
+        <Link href="/" className={styles.headerLink}>
+          ← Back to home
+        </Link>
+      </header>
 
-        <label>Email address</label>
-        <input
-          required
-          type="email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          autoComplete="email"
-          style={inputStyle}
-        />
+      <section className={styles.main}>
+        <div className={styles.intro}>
+          <div className={styles.eyebrow}>
+            <span className={styles.eyebrowDot} />
+            YOUR SPACE. YOUR PACE.
+          </div>
 
-        <label>Password</label>
-        <input
-          required
-          type="password"
-          value={password}
-          onChange={e => setPassword(e.target.value)}
-          placeholder="Your password"
-          autoComplete="current-password"
-          style={inputStyle}
-        />
+          <h1 className={styles.heading}>
+            Welcome
+            <br />
+            <span>back to you.</span>
+          </h1>
 
-        {error && (
-          <p role="alert" style={{ color: "#ff9b9b" }}>
-            {error}
+          <p className={styles.description}>
+            Your personal wellness space is waiting. Sign in to
+            continue your journey of emotional awareness,
+            reflection, and growth.
           </p>
-        )}
 
-        <button
-          type="submit"
-          disabled={loading}
-          style={buttonStyle}
-        >
-          {loading ? "Logging in..." : "Log In"}
-        </button>
+          <div className={styles.benefits}>
+            <div className={styles.benefit}>
+              <span className={styles.benefitIcon}>✦</span>
+              Your personal AI wellness companion
+            </div>
 
-        <p style={{ color: "#9ba4ba", marginTop: "20px" }}>
-          Don't have an account?{" "}
-          <Link href="/signup" style={{ color: "#9b8cff" }}>
-            Sign up
-          </Link>
-        </p>
-      </form>
+            <div className={styles.benefit}>
+              <span className={styles.benefitIcon}>♡</span>
+              Your mood history and reflections
+            </div>
+
+            <div className={styles.benefit}>
+              <span className={styles.benefitIcon}>❀</span>
+              Your journey towards mindful habits
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.formCard}>
+          <div className={styles.formTop}>
+            <h2 className={styles.formTitle}>Welcome back!</h2>
+            <p className={styles.formSubtitle}>
+              Enter your details to access your MINDMATE account.
+            </p>
+          </div>
+
+          <form className={styles.form} onSubmit={handleLogin}>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="email">
+                Email address
+              </label>
+              <input
+                className={styles.input}
+                id="email"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                required
+              />
+            </div>
+
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="password">
+                Password
+              </label>
+              <input
+                className={styles.input}
+                id="password"
+                type="password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            </div>
+
+            {error && (
+              <div className={`${styles.message} ${styles.error}`}>
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className={styles.submitButton}
+              disabled={loading}
+            >
+              {loading ? "Signing in..." : "Sign in to MINDMATE →"}
+            </button>
+          </form>
+
+          <div className={styles.divider} />
+
+          <p className={styles.switchText}>
+            Don't have an account?{" "}
+            <Link href="/signup" className={styles.switchLink}>
+              Create account
+            </Link>
+          </p>
+
+          <p className={styles.privacyNote}>
+            Your wellness journey is personal. Keep your login
+            details private and secure.
+          </p>
+        </div>
+      </section>
+
+      <footer className={styles.footer}>
+        © {new Date().getFullYear()} MINDMATE. Made with care for your well-being.
+      </footer>
     </main>
   );
 }
-
-const inputStyle: React.CSSProperties = {
-  display: "block",
-  width: "100%",
-  padding: "12px",
-  margin: "8px 0 18px",
-  borderRadius: "8px",
-  border: "1px solid #39425c",
-  background: "#101323",
-  color: "#f3f4fb",
-  boxSizing: "border-box",
-};
-
-const buttonStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "13px",
-  border: "none",
-  borderRadius: "8px",
-  background: "#9b8cff",
-  color: "#101323",
-  fontWeight: 700,
-  cursor: "pointer",
-};
