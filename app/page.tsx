@@ -181,6 +181,8 @@ export default function Page() {
   );
   const [landmarkCount, setLandmarkCount] = useState(0);
   const [smileCue, setSmileCue] = useState("Not measured");
+  const [expressionCue, setExpressionCue] = useState("Waiting for face detection");
+  const [expressionStrength, setExpressionStrength] = useState(0);
   const [cameraConsent, setCameraConsent] = useState(false);
   const [cameraFacingMode, setCameraFacingMode] = useState<"user" | "environment">("user");
   const [faceVisible, setFaceVisible] = useState(false);
@@ -191,6 +193,7 @@ export default function Page() {
   const landmarkerRef = useRef<FaceLandmarker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
+  const lastUiUpdateRef = useRef(0);
 
   useEffect(() => {
   setActivityCount(readStore("mm_activities", 0));
@@ -690,12 +693,13 @@ const startCamera = async (
     const detectorOptions = {
       baseOptions: {
         modelAssetPath:
-          "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-        delegate: "GPU" as const
-      },
-      runningMode: "VIDEO" as const,
-      numFaces: 1
-    };
+        "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+      delegate: "GPU" as const
+    },
+    runningMode: "VIDEO" as const,
+    numFaces: 1,
+    outputFaceBlendshapes: true
+  };
 
     try {
       landmarkerRef.current = await FaceLandmarker.createFromOptions(
@@ -787,13 +791,72 @@ if (ctx && points.length > 0) {
 }
 
 
-        if (points.length === 0) {
-          setSmileCue("No face detected");
-          setVisionStatus("No face visible. Try adjusting your position or lighting.");
-        } else {
-          setSmileCue("Face landmarks visible");
-          setVisionStatus("Face visible. Facial landmarks are being displayed.");
-        }
+        const now = performance.now();
+
+if (now - lastUiUpdateRef.current >= 500) {
+  lastUiUpdateRef.current = now;
+
+  if (points.length === 0) {
+    setSmileCue("No face detected");
+    setExpressionCue("Waiting for face detection");
+    setExpressionStrength(0);
+    setVisionStatus(
+      "No face visible. Move into the frame and check your lighting."
+    );
+  } else {
+    const categories =
+      result.faceBlendshapes?.[0]?.categories ?? [];
+
+    const getScore = (name: string) =>
+      categories.find(item => item.categoryName === name)?.score ?? 0;
+
+    const smile =
+      (getScore("mouthSmileLeft") +
+        getScore("mouthSmileRight")) / 2;
+
+    const frown =
+      (getScore("mouthFrownLeft") +
+        getScore("mouthFrownRight")) / 2;
+
+    const browDown =
+      (getScore("browDownLeft") +
+        getScore("browDownRight")) / 2;
+
+    const raisedBrow = getScore("browInnerUp");
+
+    const blinking =
+      (getScore("eyeBlinkLeft") +
+        getScore("eyeBlinkRight")) / 2;
+
+    let cue = "Neutral-looking expression";
+    let strength = 0;
+
+    if (smile > 0.45) {
+      cue = "Smiling expression";
+      strength = smile;
+    } else if (frown > 0.40) {
+      cue = "Frowning expression";
+      strength = frown;
+    } else if (browDown > 0.50) {
+      cue = "Lowered eyebrows";
+      strength = browDown;
+    } else if (raisedBrow > 0.45) {
+      cue = "Raised eyebrows";
+      strength = raisedBrow;
+    } else if (blinking > 0.65) {
+      cue = "Eyes appear closed or blinking";
+      strength = blinking;
+    }
+
+    setSmileCue(smile > 0.45 ? "Smile movement detected" : "No strong smile cue");
+    setExpressionCue(cue);
+    setExpressionStrength(Math.round(strength * 100));
+
+    setVisionStatus(
+      "Face detected. Facial-expression signals are being analyzed locally."
+    );
+  }
+}
       }
 
       if (streamRef.current?.active) {
@@ -842,6 +905,8 @@ const stopCamera = () => {
   setFaceVisible(false);
   setLandmarkCount(0);
   setSmileCue("—");
+  setExpressionCue("Camera stopped");
+  setExpressionStrength(0);
   setVisionStatus("Camera stopped.");
 };
 
@@ -1524,13 +1589,43 @@ const renderVision = () => {
         </Panel>
 
         <Panel>
-          <div className="eyebrow">VISIBLE MOVEMENT CUE</div>
-          <div className="metric small-metric">{smileCue}</div>
-          <p className="muted">
-            A rough geometric mouth cue. It is not a reliable smile detector
-            or an indicator of happiness.
-          </p>
-        </Panel>
+  <div className="eyebrow">FACIAL EXPRESSION SIGNAL</div>
+
+  <div className="metric small-metric">
+    {expressionCue}
+  </div>
+
+  <div style={{ marginTop: 16 }}>
+    <div style={{
+      display: "flex",
+      justifyContent: "space-between",
+      marginBottom: 8
+    }}>
+      <span className="muted">Signal strength</span>
+      <b>{expressionStrength}%</b>
+    </div>
+
+    <div style={{
+      height: 8,
+      borderRadius: 20,
+      background: "rgba(128,128,128,0.2)",
+      overflow: "hidden"
+    }}>
+      <div style={{
+        width: `${expressionStrength}%`,
+        height: "100%",
+        borderRadius: 20,
+        background: "#75e6d0",
+        transition: "width 0.3s ease"
+      }} />
+    </div>
+  </div>
+
+  <p className="tiny muted">
+    This is a facial-expression model score, not a measure of
+    emotional intensity or a confirmed emotional state.
+  </p>
+</Panel>
       </div>
 
       <Panel>
